@@ -149,7 +149,7 @@ class Installer
                     ('proxy_password', ''),
                     ('email_status', '1'),
                     ('email_from_email', 'monitor@example.org'),
-                    ('email_from_name', 'DFS Monitor'),
+                    ('email_from_name', '" . PSM_BRAND_NAME . "'),
                     ('email_smtp', ''),
                     ('email_smtp_host', ''),
                     ('email_smtp_port', ''),
@@ -161,11 +161,18 @@ class Installer
                     ('combine_notifications', '0'),
                     ('log_status', '1'),
                     ('log_email', '1'),
+                    ('log_targets', '1'),
                     ('log_retention_period', '365'),
                     ('version', '" . PSM_VERSION . "'),
                     ('version_update_check', '" . PSM_VERSION . "'),
                     ('auto_refresh_servers', '0'),
                     ('show_update', '1'),
+                    ('update_mode', 'notify'),
+                    ('update_notify_targets', '0'),
+                    ('update_last_notified_version', ''),
+                    ('update_last_installed_version', ''),
+                    ('update_last_result', ''),
+                    ('update_release_cache', ''),
                     ('last_update_check', '0'),
                     ('cron_running', '0'),
                     ('cron_running_time', '0'), 
@@ -182,7 +189,7 @@ class Installer
         $tables = array(
             PSM_DB_PREFIX . 'config' => "CREATE TABLE `" . PSM_DB_PREFIX . "config` (
                 `key` varchar(255) NOT NULL,
-                `value` varchar(255) NOT NULL,
+                `value` TEXT NOT NULL,
                 PRIMARY KEY (`key`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
             PSM_DB_PREFIX . 'users' => "CREATE TABLE IF NOT EXISTS `" . PSM_DB_PREFIX . "users` (
@@ -251,6 +258,7 @@ class Installer
                 `warning_threshold_counter` mediumint(1) unsigned NOT NULL DEFAULT '0',
                 `ssl_cert_expiry_days` mediumint(1) unsigned NOT NULL DEFAULT '0',
                 `ssl_cert_expired_time` varchar(255) NULL,
+                `ssl_cert_days` smallint(6) NULL DEFAULT NULL,
                 `timeout` smallint(1) unsigned NULL DEFAULT NULL,
                 `check_interval` smallint(5) unsigned NOT NULL DEFAULT '1',
                 `website_username` varchar(255) DEFAULT NULL,
@@ -337,6 +345,9 @@ class Installer
         if (version_compare($version_from, '4.0.0', '<')) {
             $this->upgrade400();
         }
+        if (version_compare($version_from, '4.1.0', '<')) {
+            $this->upgrade410();
+        }
         psm_update_conf('version', $version_to);
     }
 
@@ -407,7 +418,68 @@ class Installer
         $this->execSQL($queries);
         $this->ensurePublicColumn();
         $this->ensureCheckIntervalColumn();
+        $this->ensureSchema410();
         $this->log('SMS, Pushover, Telegram and Jabber channels removed. Configure Notification targets instead.');
+    }
+
+    /**
+     * Upgrade for v4.1.0:
+     * - widen config.value to TEXT (for release metadata cache)
+     * - allow log.server_id = 0 (system / updater events)
+     * - add servers.ssl_cert_days for live SSL expiry badges
+     * - initialize 3-mode GitHub auto-updater config keys
+     */
+    protected function upgrade410()
+    {
+        $this->ensureSchema410(true);
+        $this->log('Upgraded schema for v4.1.0 (SSL expiry tracking, system logs, GitHub auto-updater).');
+    }
+
+    /**
+     * Idempotent v4.1.0 schema check/migration.
+     * @param bool $force Re-run even if already checked in this request
+     */
+    public function ensureSchema410($force = false)
+    {
+        static $checked = false;
+        if ($checked && !$force) {
+            return;
+        }
+        $checked = true;
+
+        $queries = array();
+        $colInfo = $this->db->query("SHOW COLUMNS FROM `" . PSM_DB_PREFIX . "config` LIKE 'value'");
+        if (!empty($colInfo) && stripos((string) ($colInfo[0]['Type'] ?? ''), 'text') === false) {
+            $queries[] = "ALTER TABLE `" . PSM_DB_PREFIX . "config` MODIFY `value` TEXT NOT NULL;";
+        }
+        $logCol = $this->db->query("SHOW COLUMNS FROM `" . PSM_DB_PREFIX . "log` LIKE 'server_id'");
+        if (!empty($logCol) && ($logCol[0]['Default'] ?? null) !== '0') {
+            $queries[] = "ALTER TABLE `" . PSM_DB_PREFIX . "log` MODIFY `server_id` int(11) unsigned NOT NULL DEFAULT '0';";
+        }
+        if (!$this->columnExists('servers', 'ssl_cert_days')) {
+            $queries[] = "ALTER TABLE `" . PSM_DB_PREFIX . "servers`
+                ADD COLUMN `ssl_cert_days` smallint(6) NULL DEFAULT NULL AFTER `ssl_cert_expired_time`;";
+        }
+
+        $initialMode = ((string) psm_get_conf('show_update', '1') === '1') ? 'notify' : 'off';
+        $defaults = array(
+            'update_mode' => $initialMode,
+            'update_notify_targets' => '0',
+            'update_last_notified_version' => '',
+            'update_last_installed_version' => '',
+            'update_last_result' => '',
+            'update_release_cache' => '',
+            'log_targets' => '1',
+        );
+        foreach ($defaults as $k => $v) {
+            $kEsc = addslashes($k);
+            $vEsc = addslashes($v);
+            $queries[] = "INSERT IGNORE INTO `" . PSM_DB_PREFIX . "config` (`key`, `value`) VALUES ('{$kEsc}', '{$vEsc}');";
+        }
+
+        if (!empty($queries)) {
+            $this->execSQL($queries);
+        }
     }
 
     /**

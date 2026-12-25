@@ -253,6 +253,15 @@ class HistoryGraph
         $downtime = 0;
 
         // Create the list of points and server down zones
+        if (empty($records)) {
+            $data['uptime'] = null;
+            $data['latency_avg'] = 0;
+            $data['lines'] = '';
+            $data['end_timestamp'] = number_format($end_time->getTimestamp(), 0, '', '') * 1000;
+            $data['start_timestamp'] = number_format($start_time->getTimestamp(), 0, '', '') * 1000;
+            return $data;
+        }
+
         foreach ($records as $record) {
             $time = strtotime($record['date']);
             // use the first line to calculate average latency
@@ -298,8 +307,12 @@ class HistoryGraph
         // Record the first and last date as a string in the down array
         $prev_downtime == 0 ?: $downtime += ($now->getTimestamp() - $prev_downtime);
         if ($add_uptime) {
-            $prev['status'] ?: $lines['offline'][] = '{ x: ' . ($now->getTimestamp() * 1000) . ', y:0.1}';
-            $data['uptime'] = 100 - ($downtime / ($end_time->getTimestamp() - $start_time->getTimestamp()));
+            if (!empty($prev) && !$prev['status']) {
+                $lines['offline'][] = '{ x: ' . ($now->getTimestamp() * 1000) . ', y:0.1}';
+            }
+            $window_start = max($start_time->getTimestamp(), (int) strtotime($records[0]['date']));
+            $span = max(1, $end_time->getTimestamp() - $window_start);
+            $data['uptime'] = max(0.0, min(100.0, (1.0 - ($downtime / $span)) * 100.0));
         }
 
         $lines_merged = array();

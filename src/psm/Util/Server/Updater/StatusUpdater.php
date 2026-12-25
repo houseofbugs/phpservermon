@@ -303,26 +303,38 @@ class StatusUpdater
 
         $this->rtime = (microtime(true) - $starttime);
 
-        // the first line would be the status code..
-        $status_code = strtok($curl_result['exec'], "\r\n");
-        // keep it general
-        // $code[2][0] = status code
-        // $code[3][0] = name of status code
+        // Parse the final HTTP status line across redirect header blocks (ignoring body)
+        $raw_exec = (string) $curl_result['exec'];
+        $header_blocks = array();
+        $remaining = $raw_exec;
+        while (preg_match('/^HTTP\/(?:\d+(?:\.\d+)?)\s+\d{3}/i', $remaining)) {
+            $pos = strpos($remaining, "\r\n\r\n");
+            if ($pos === false) {
+                $header_blocks[] = $remaining;
+                $remaining = '';
+                break;
+            }
+            $header_blocks[] = substr($remaining, 0, $pos);
+            $remaining = ltrim(substr($remaining, $pos + 4), "\r\n");
+        }
+        $last_header_block = !empty($header_blocks) ? end($header_blocks) : '';
+        $status_line = strtok($last_header_block, "\r\n");
         $code_matches = array();
-        preg_match_all("/[A-Z]{2,5}\/\d(\.\d)?\s(\d{3})\s?(.*)/", $status_code, $code_matches);
+        $has_status = $status_line !== false && preg_match('/^HTTP\/(?:\d+(?:\.\d+)?)\s+(\d{3})\s?(.*)$/i', trim($status_line), $code_matches);
 
-        if (empty($code_matches[0])) {
+        $fallback_code = (int) ($curl_result['info']['http_code'] ?? 0);
+        if (!$has_status && $fallback_code <= 0) {
             // somehow we dont have a proper response.
             $this->error = 'TIMEOUT ERROR: no response from server';
             $result = false;
         } else {
-            $code = $code_matches[2][0];
-            $msg = $code_matches[3][0];
+            $code = $has_status ? $code_matches[1] : (string) $fallback_code;
+            $msg = $has_status ? trim($code_matches[2]) : '';
 
-            $allow_http_status = explode("|", $this->server['allow_http_status']);
+            $allow_http_status = array_filter(array_map('trim', explode("|", (string) $this->server['allow_http_status'])));
             // All status codes starting with a 4 or higher mean trouble!
-            if (substr($code, 0, 1) >= '4' && !in_array($code, $allow_http_status)) {
-                $this->error = "HTTP STATUS ERROR: " . $code . ' ' . $msg;
+            if (substr($code, 0, 1) >= '4' && !in_array($code, $allow_http_status, true)) {
+                $this->error = "HTTP STATUS ERROR: " . $code . ($msg !== '' ? ' ' . $msg : '');
                 $result = false;
             } else {
                 $result = true;
@@ -335,7 +347,7 @@ class StatusUpdater
                         ($this->server['pattern_online'] == 'yes') ==
                         !@preg_match(
                             '~' . addcslashes($this->server['pattern'], '~') . '~i',
-                            (string) $curl_result['exec']
+                            $raw_exec
                         )
                     ) {
                         $this->error = "TEXT ERROR : Pattern '{$this->server['pattern']}' " .
@@ -346,55 +358,40 @@ class StatusUpdater
                 }
 
                 // Check if the website redirects to another domain
-                if ($this->server['redirect_check'] == 'bad') {
-                    $location_matches = array();
-                    preg_match(
-                        '/([Ll]ocation: )(https*:\/\/)(www.)?([a-zA-Z.:0-9]*)([\/][[:alnum:][:punct:]]*)/',
-                        $curl_result['exec'],
-                        $location_matches
-                    );
-                    if (!empty($location_matches)) {
-                        $ip_matches = array();
-                        preg_match(
-                            '/(https*:\/\/)(www.)?([a-zA-Z.:0-9]*)([\/][[:alnum:][:punct:]]*)?/',
-                            $this->server['ip'],
-                            $ip_matches
-                        );
-                        if (strtolower($location_matches[4]) !== strtolower($ip_matches[3])) {
-                            $this->error = "The IP/URL redirects to another domain.";
+                if ($this->server['redirect_check'] == 'bad' && count($header_blocks) > 1) {
+                    $first_host = parse_url($this->server['ip'], PHP_URL_HOST);
+                    $final_url = (string) ($curl_result['info']['url'] ?? '');
+                    $final_host = $final_url !== '' ? parse_url($final_url, PHP_URL_HOST) : null;
+                    if ($first_host && $final_host) {
+                        $norm_first = preg_replace('/^www\./i', '', strtolower($first_host));
+                        $norm_final = preg_replace('/^www\./i', '', strtolower($final_host));
+                        if ($norm_first !== $norm_final) {
+                            $this->error = "The IP/URL redirects to another domain ({$final_host}).";
                             $result = false;
                         }
                     }
                 }
 
-                // Should we check a header ?
+                // Should we check a header on the final response?
                 if ($this->server['header_name'] != '' && $this->server['header_value'] != '') {
                     $header_flag = false;
-                    // Only get the header text if the result also includes the body
-                    $sep_pos = strpos((string) $curl_result['exec'], "\r\n\r\n");
-                    $header_text = $sep_pos !== false
-                        ? substr((string) $curl_result['exec'], 0, $sep_pos)
-                        : (string) $curl_result['exec'];
+                    $header_text = $last_header_block !== '' ? $last_header_block : $raw_exec;
                     foreach (explode("\r\n", $header_text) as $i => $line) {
-                        if ($i === 0 || strpos($line, ':') == false) {
-                            continue; // We skip the status code & other non-header lines. Needed for proxy or redirects
-                        } else {
-                            list ($key, $value) = explode(': ', $line, 2);
-                            // Header found (case-insensitive)
-                            if (strcasecmp($key, $this->server['header_name']) == 0) {
-                                // The value doesn't match what we needed
-                                if (!@preg_match('~' . addcslashes($this->server['header_value'], '~') . '~i', $value)) {
-                                    $result = false;
-                                } else {
-                                    $header_flag = true;
-                                    break; // No need to go further
-                                }
+                        if ($i === 0 || strpos($line, ':') === false) {
+                            continue;
+                        }
+                        list($key, $value) = explode(':', $line, 2);
+                        $value = ltrim($value);
+                        if (strcasecmp(trim($key), $this->server['header_name']) === 0) {
+                            if (@preg_match('~' . addcslashes($this->server['header_value'], '~') . '~i', $value)) {
+                                $header_flag = true;
+                                break;
                             }
                         }
                     }
 
                     if (!$header_flag) {
-                        // Header was not present
+                        $this->error = "HEADER ERROR: Header '{$this->server['header_name']}' did not match expected value.";
                         $result = false;
                     }
                 }
@@ -441,36 +438,40 @@ class StatusUpdater
      */
     private function checkSsl($server, &$error, &$result)
     {
-        if (version_compare(PHP_VERSION, '7.1', '<')) {
-            $error = "The server you're running PSM on must use PHP 7.1 or higher to test the SSL expiration.";
-            return;
-        }
-        if (
-            !empty($this->curl_info['certinfo']) &&
-            $server['ssl_cert_expiry_days'] > 0
-        ) {
-            $cert_expiration_date = strtotime($this->curl_info['certinfo'][0]['Expire date']);
-            $expiration_time =
-                round((int)($cert_expiration_date - time()) / 86400);
-            $latest_time = time() + (86400 * $server['ssl_cert_expiry_days']);
+        (new \psm\Util\Install\Installer($this->db))->ensureSchema410();
 
-            if ($expiration_time - $server['ssl_cert_expiry_days'] < 0) {
-                // Cert is not expired, but date is withing user set range
-                $this->header = psm_get_lang('servers', 'ssl_cert_expiring') . " " .
-                    psm_date($this->curl_info['certinfo'][0]['Expire date']) .
-                    "\n\n" . $this->header;
-                $save['ssl_cert_expired_time'] = $expiration_time - $server['ssl_cert_expiry_days'];
-            } elseif ($expiration_time >= 0) {
-                // Cert is not expired
-                $save['ssl_cert_expired_time'] = null;
-            } else {
-                // Cert is expired
-                $error = psm_get_lang('servers', 'ssl_cert_expired') . " " .
-                    psm_timespan($cert_expiration_date) . ".\n\n" .
-                    $error;
-                $save['ssl_cert_expired_time'] = $expiration_time;
+        if (!empty($this->curl_info['certinfo'][0]['Expire date'])) {
+            $expire_raw = (string) $this->curl_info['certinfo'][0]['Expire date'];
+            $cert_expiration_date = strtotime($expire_raw);
+            if ($cert_expiration_date !== false) {
+                $days_left = (int) floor(($cert_expiration_date - time()) / 86400);
+                $save = array('ssl_cert_days' => $days_left);
+
+                if ((int) $server['ssl_cert_expiry_days'] > 0) {
+                    if ($days_left < 0) {
+                        $error = psm_get_lang('servers', 'ssl_cert_expired') . ' '
+                            . psm_timespan($cert_expiration_date) . ($error !== '' ? "\n\n" . $error : '');
+                        $save['ssl_cert_expired_time'] = $days_left;
+                        $result = false;
+                    } elseif ($days_left < (int) $server['ssl_cert_expiry_days']) {
+                        $this->header = psm_get_lang('servers', 'ssl_cert_expiring') . ' '
+                            . psm_date(date('Y-m-d H:i:s', $cert_expiration_date))
+                            . "\n\n" . $this->header;
+                        $save['ssl_cert_expired_time'] = $days_left - (int) $server['ssl_cert_expiry_days'];
+                    } else {
+                        $save['ssl_cert_expired_time'] = null;
+                    }
+                } else {
+                    $save['ssl_cert_expired_time'] = null;
+                }
+                $this->db->save(PSM_DB_PREFIX . 'servers', $save, array('server_id' => $this->server_id));
             }
-            $this->db->save(PSM_DB_PREFIX . 'servers', $save, array('server_id' => $this->server_id));
+        } elseif (stripos((string) $server['ip'], 'https://') !== 0) {
+            $this->db->save(
+                PSM_DB_PREFIX . 'servers',
+                array('ssl_cert_days' => null, 'ssl_cert_expired_time' => null),
+                array('server_id' => $this->server_id)
+            );
         }
     }
 }

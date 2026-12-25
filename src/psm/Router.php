@@ -190,7 +190,7 @@ class Router
             $action_in = (string) $request->query->get('action', '');
             $mod_in = (string) $request->query->get('mod', '');
             if (
-                in_array($action_in, array('delete', 'togglePublic', 'applyall'), true)
+                in_array($action_in, array('delete', 'togglePublic', 'toggleActive', 'applyall'), true)
                 || $mod_in === 'server_update'
             ) {
                 $session = $this->container->get('user')->getSession();

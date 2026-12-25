@@ -30,13 +30,13 @@
 /**
  * Current PSM version
  */
-define('PSM_VERSION', '4.0.0');
+define('PSM_VERSION', '4.1.0');
 
 /**
  * Product name shown in the UI. Can be overridden in config.php.
  */
 if (!defined('PSM_BRAND_NAME')) {
-    define('PSM_BRAND_NAME', 'DFS Monitor');
+    define('PSM_BRAND_NAME', 'PHP Server Monitor');
 }
 
 /**
@@ -46,10 +46,10 @@ if (!defined('PSM_BRAND_NAME')) {
 define('PSM_UPDATE_URL', 'https://api.github.com/repos/houseofbugs/phpservermon/releases/latest');
 
 /**
- * Default update interval (1 day). Only applicable when updates are enabled.
+ * Default update interval (6 hours). Only applicable when updates are enabled.
  * @see psm_update_available()
  */
-define('PSM_UPDATE_INTERVAL', 1 * 24 * 60 * 60);
+define('PSM_UPDATE_INTERVAL', 6 * 60 * 60);
 
 /**
  * Configuration for: Hashing strength

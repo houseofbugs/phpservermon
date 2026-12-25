@@ -1,5 +1,5 @@
 {% import 'main/macros.tpl.html' as macro %}
-<form method="POST" class="d-flex flex-column gap-3">
+<form method="POST" action="{{ url_reset_action|raw }}" class="d-flex flex-column gap-3">
 	{{ macro.input_csrf() }}
 	<div class="mb-2">
 		<h1 class="mb-1">{{ title_reset }}</h1>
@@ -14,5 +14,5 @@
 		<input type="password" id="input-password-repeat" name="user_password_repeat" class="form-control form-control-lg" autocomplete="new-password" required>
 	</div>
 	<button class="btn btn-primary btn-lg w-100" type="submit">{{ label_reset }}</button>
-	<a class="btn btn-ghost" href="?"><i class="bi bi-arrow-left"></i>{{ label_go_back }}</a>
+	<a class="btn btn-ghost" href="index.php?mod=user_login"><i class="bi bi-arrow-left"></i>{{ label_go_back }}</a>
 </form>

@@ -50,12 +50,12 @@ class ServerController extends AbstractServerController
 
         $this->setCSRFKey('server');
         $this->setActions(array(
-            'index', 'edit', 'save', 'delete', 'view', 'togglePublic',
+            'index', 'edit', 'save', 'delete', 'view', 'togglePublic', 'toggleActive', 'check', 'bulk',
         ), 'index');
 
         // make sure only admins are allowed to edit/delete servers:
         $this->setMinUserLevelRequiredForAction(PSM_USER_ADMIN, array(
-            'delete', 'edit', 'save', 'togglePublic',
+            'delete', 'edit', 'save', 'togglePublic', 'toggleActive', 'bulk',
         ));
         $this->twig->addGlobal('subtitle', psm_get_lang('menu', 'server'));
     }
@@ -105,6 +105,7 @@ class ServerController extends AbstractServerController
             $target_counts[(int) $row['server_id']] = (int) $row['cnt'];
         }
 
+        $filter_counts = array('all' => $server_count, 'online' => 0, 'warning' => 0, 'offline' => 0, 'paused' => 0);
         for ($x = 0; $x < $server_count; $x++) {
             if ($servers[$x]['type'] == 'website') {
                 // add link to label
@@ -123,8 +124,25 @@ class ServerController extends AbstractServerController
 
             $servers[$x] = $this->formatServer($servers[$x]);
             $servers[$x]['target_count'] = $target_counts[(int) $servers[$x]['server_id']] ?? 0;
+
+            if ($servers[$x]['active'] !== 'yes') {
+                $servers[$x]['filter_state'] = 'paused';
+                $filter_counts['paused']++;
+            } elseif ($servers[$x]['status'] === 'off') {
+                $servers[$x]['filter_state'] = 'offline';
+                $filter_counts['offline']++;
+            } elseif ($servers[$x]['status'] === 'warning') {
+                $servers[$x]['filter_state'] = 'warning';
+                $filter_counts['warning']++;
+            } else {
+                $servers[$x]['filter_state'] = 'online';
+                $filter_counts['online']++;
+            }
         }
         $tpl_data['servers'] = $servers;
+        $tpl_data['filter_counts'] = $filter_counts;
+        $tpl_data['url_bulk'] = psm_build_url(array('mod' => 'server', 'action' => 'bulk'));
+        $tpl_data['csrf_server_token'] = hash_hmac('sha256', 'server', (string) $this->getUser()->getSession()->get('csrf_token2'));
 
         $tpl_data['config']['email'] = psm_get_conf('email_status');
 
@@ -450,6 +468,154 @@ class ServerController extends AbstractServerController
     }
 
     /**
+     * Toggle whether monitoring is active or paused for a single monitor.
+     */
+    protected function executeToggleActive()
+    {
+        if ($this->server_id > 0) {
+            $server = $this->getServers($this->server_id);
+            if (!empty($server)) {
+                $next = (isset($server['active']) && $server['active'] === 'yes') ? 'no' : 'yes';
+                $this->db->save(
+                    PSM_DB_PREFIX . 'servers',
+                    array('active' => $next),
+                    array('server_id' => $this->server_id)
+                );
+                $this->addMessage(
+                    $next === 'yes'
+                        ? 'Monitoring resumed for <b>' . htmlspecialchars($server['label'], ENT_QUOTES, 'UTF-8') . '</b>.'
+                        : 'Monitoring paused for <b>' . htmlspecialchars($server['label'], ENT_QUOTES, 'UTF-8') . '</b>.',
+                    'success'
+                );
+            }
+        }
+        return $this->runAction('index');
+    }
+
+    /**
+     * XHR POST: Run an immediate check for a single monitor (permission-checked).
+     */
+    protected function executeCheck()
+    {
+        $id = (int) psm_GET('id', psm_POST('id', 0));
+        if ($id <= 0) {
+            return new \Symfony\Component\HttpFoundation\JsonResponse(array('ok' => false, 'error' => 'Invalid monitor ID.'));
+        }
+        $server = $this->getServers($id);
+        if (empty($server)) {
+            return new \Symfony\Component\HttpFoundation\JsonResponse(array('ok' => false, 'error' => 'Monitor not found or access denied.'), 404);
+        }
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+        $updater = new \psm\Util\Server\Updater\StatusUpdater($this->db);
+        $notifier = new \psm\Util\Server\Updater\StatusNotifier($this->db);
+        $status_old = ($server['status'] === 'on');
+        $status_new = $updater->update($id, 1);
+        $notifier->notify($id, $status_old, $status_new);
+        if ($notifier->combine) {
+            $notifier->notifyCombined();
+        }
+        $archive = new \psm\Util\Server\ArchiveManager($this->db);
+        $archive->archive($id);
+        $archive->cleanup($id);
+
+        $fresh = $this->getServers($id);
+        $formatted = $this->formatServer($fresh);
+        $cls = $formatted['status'] === 'on' ? 'is-up' : ($formatted['status'] === 'warning' ? 'is-warn' : 'is-down');
+        return new \Symfony\Component\HttpFoundation\JsonResponse(array(
+            'ok' => true,
+            'server_id' => $id,
+            'label' => $fresh['label'],
+            'status' => $formatted['status'],
+            'status_class' => $cls,
+            'rtime_ms' => (int) round(((float) $fresh['rtime']) * 1000),
+            'last_check_nice' => $formatted['last_check'],
+            'ssl_cert_days' => $formatted['ssl_cert_days'],
+            'error' => (string) ($fresh['error'] ?? ''),
+        ));
+    }
+
+    /**
+     * POST: Execute bulk admin actions across selected monitors.
+     */
+    protected function executeBulk()
+    {
+        if (empty($_POST)) {
+            return $this->runAction('index');
+        }
+        $action = (string) psm_POST('bulk_action', '');
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) psm_POST('server_ids', array())))));
+        if (empty($ids)) {
+            $this->addMessage('Select at least one monitor first.', 'warning');
+            return $this->runAction('index');
+        }
+
+        $count = 0;
+        switch ($action) {
+            case 'resume':
+            case 'pause':
+                $val = $action === 'resume' ? 'yes' : 'no';
+                foreach ($ids as $id) {
+                    $this->db->save(PSM_DB_PREFIX . 'servers', array('active' => $val), array('server_id' => $id));
+                    $count++;
+                }
+                $this->addMessage(($action === 'resume' ? 'Resumed' : 'Paused') . " {$count} monitor(s).", 'success');
+                break;
+
+            case 'public':
+            case 'private':
+                $val = $action === 'public' ? 'yes' : 'no';
+                foreach ($ids as $id) {
+                    $this->db->save(PSM_DB_PREFIX . 'servers', array('public' => $val), array('server_id' => $id));
+                    $count++;
+                }
+                $this->addMessage('Set visibility to ' . ($val === 'yes' ? 'Public' : 'Hidden') . " for {$count} monitor(s).", 'success');
+                break;
+
+            case 'check':
+                $updater = new \psm\Util\Server\Updater\StatusUpdater($this->db);
+                $notifier = new \psm\Util\Server\Updater\StatusNotifier($this->db);
+                foreach ($ids as $id) {
+                    $srv = $this->getServers($id);
+                    if (empty($srv)) {
+                        continue;
+                    }
+                    $old = ($srv['status'] === 'on');
+                    $new = $updater->update($id);
+                    $notifier->notify($id, $old, $new);
+                    $count++;
+                }
+                if ($notifier->combine) {
+                    $notifier->notifyCombined();
+                }
+                $this->addMessage("Checked {$count} monitor(s).", 'success');
+                break;
+
+            case 'delete':
+                foreach ($ids as $id) {
+                    $res = $this->db->delete(PSM_DB_PREFIX . 'servers', array('server_id' => $id));
+                    if ($res === 1) {
+                        $this->db->delete(PSM_DB_PREFIX . 'log', array('server_id' => $id));
+                        $this->db->delete(PSM_DB_PREFIX . 'users_servers', array('server_id' => $id));
+                        $this->db->delete(PSM_DB_PREFIX . 'servers_uptime', array('server_id' => $id));
+                        $this->db->delete(PSM_DB_PREFIX . 'servers_history', array('server_id' => $id));
+                        $this->db->delete(PSM_DB_PREFIX . 'servers_targets', array('server_id' => $id));
+                        $count++;
+                    }
+                }
+                $this->addMessage("Deleted {$count} monitor(s).", 'success');
+                break;
+
+            default:
+                $this->addMessage('Unknown bulk action.', 'error');
+                break;
+        }
+        return $this->runAction('index');
+    }
+
+    /**
      * Executes the deletion of one of the servers
      */
     protected function executeDelete()
@@ -500,6 +666,7 @@ class ServerController extends AbstractServerController
             }
         }
         $tpl_data['email_enabled'] = (bool) psm_get_conf('email_status');
+        $tpl_data['csrf_server_token'] = hash_hmac('sha256', 'server', (string) $this->getUser()->getSession()->get('csrf_token2'));
 
         $sidebar = new \psm\Util\Module\Sidebar($this->twig);
         $this->setSidebar($sidebar);

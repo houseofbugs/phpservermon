@@ -191,7 +191,7 @@ class TargetManager
             'last_sent' => date('Y-m-d H:i:s'),
         ), array('target_id' => (int) $target['target_id']));
 
-        if ($log) {
+        if ($log && (string) psm_get_conf('log_targets', '1') === '1') {
             $status = $result['ok']
                 ? 'Delivered to <b>' . htmlspecialchars($target['name']) . '</b> (HTTP ' . $result['code'] . ')'
                 : 'Delivery to <b>' . htmlspecialchars($target['name']) . '</b> FAILED: ' . htmlspecialchars($result['error']);

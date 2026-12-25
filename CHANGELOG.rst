@@ -2,6 +2,24 @@ Changelog
 =========
 
 
+v4.1.0 (released December 25, 2026)
+-----------------------------------
+
+* Added **GitHub Self-Updater** (``SystemUpdater``, Config → Updates ``#config-updates``, and cron integration) with three configurable modes: **Off**, **Notify + 1-Click Web Update** (default on fresh installs), and **Full Auto-Update via Cron** (automatically applies ``v4.x.y`` minor/patch updates while holding major releases ``v5.0+`` for 1-click admin approval).
+* Hardened self-updater integrity & safety: strict HTTPS GitHub host allowlist, mandatory SHA-256 verification against ``SHA256SUMS.txt`` (or GitHub asset digest), automatic pre-update rollback backup archives in ``logs/backups/`` (retaining newest 2) with ``logs/.htaccess`` access denial, non-destructive extraction preserving ``config.php`` and custom directories, manifest-scoped stale-file cleanup, and admin notifications via Email plus optional active Default Notification Targets.
+* Modernized ``updater.sh`` for ``houseofbugs/phpservermon`` releases with SHA-256 verification and non-destructive updates (preserving ``config.php`` and custom directories).
+* Upgraded the **Public Status Page** to a commercial status-page layout featuring an overall health hero banner (``All Systems Operational`` / ``Degraded Performance`` / ``Partial`` / ``Major System Outage``), live refresh indicator, 24-hour uptime strips, 30-day uptime percentages, and a sanitized 7-day Recent Activity timeline with all internal IPs, ports, URLs, and raw error strings stripped from anonymous views.
+* Added commercial **Admin UX Suite**: non-blocking AJAX **Check Now** (single monitor and global Check All) with live spinners and toast notifications, 1-click **Pause/Resume** monitoring toggle, status filter pills (All / Online / Offline / Paused / Public / Hidden), `/` keyboard search shortcut, multi-select **Bulk Actions** toolbar (Check Now, Resume, Pause, Set Public/Hidden, Delete), SSL certificate expiry countdown badges, password show/hide eye toggles, fixed-strategy dropdown menus (zero table overflow clipping), sticky form save bars, and a clean gap-based bento stats grid.
+* Consolidated **Logs** into a 4-tab searchable view (**Status**, **Targets**, **Email**, and **System**) with `LEFT JOIN` support for system-level events (``server_id = 0``) and bounded queries.
+* Added automatic zero-downtime schema migration in ``bootstrap.php`` for ``>= v4.0.0`` upgrades (widening ``config.value`` to ``TEXT``, adding ``servers.ssl_cert_days``, and seeding updater/logging defaults).
+* Defaulted fresh installations to the neutral ``PHP Server Monitor`` brand name (``PSM_BRAND_NAME``) while preserving custom ``site_title`` values on existing installations.
+* Fixed 100x uptime percentage calculation bug in ``HistoryGraph`` and guarded empty history records against PHP 8 bool-offset warnings (rendering ``—`` in the uptime ring).
+* Fixed missing ``mod=user_login`` query parameter on Forgot Password, Go Back, form action, and reset links; upgraded password reset emails to branded HTML via ``EmailRenderer::renderSystemNotice()``.
+* Fixed ``StatusUpdater`` redirect-chain HTTP status parsing (final hop status is now evaluated so ``301 -> 500`` fails accurately), added header-mismatch error messages, recorded ``ssl_cert_days`` on every HTTPS check, and marked expired SSL certificates offline when expiry monitoring is enabled.
+* Fixed User management bugs: removed obsolete ``Anonymous`` user level, fixed missing monitor IDs and sort column on Add User, fixed accidental ``readonly`` attributes in ``user/update.tpl.html``, and added role badges, Delete action on edit, and clickable user rows.
+* Fixed ``proxy_password`` encryption on save and decryption in ``psm_curl_get()``, fixed modal confirmation class wiring in ``sidebar.tpl.html``, and added session unlocking (``session_write_close()``) during manual checks so concurrent browser navigation never blocks.
+* See https://github.com/houseofbugs/phpservermon/compare/v4.0.0...v4.1.0
+
 v4.0.0 (released November 19, 2026)
 -----------------------------------
 

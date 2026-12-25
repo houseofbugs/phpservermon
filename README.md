@@ -1,6 +1,6 @@
-# PHP Server Monitor — 2026 Edition (`v4.0.0`)
+# PHP Server Monitor — 2026 Edition (`v4.1.0`)
 
-A modernized, security-hardened fork of **PHP Server Monitor** updated for **PHP 8.2 – 8.4**, featuring a dark-first 2026 UI, public status dashboard with per-monitor visibility controls, customizable site title, modern webhook/chat Notification Targets (**Discord**, **Microsoft Teams**, **Home Assistant**, **Generic Webhook**) plus branded HTML email, and zero external CDN runtime dependencies.
+A modernized, security-hardened fork of **PHP Server Monitor** updated for **PHP 8.2 – 8.4**, featuring a commercial-grade 2026 dark-first UI, public status page with 30-day uptime & sanitized incident timeline, built-in **GitHub Self-Updater** with SHA-256 verification & optional auto-updates, modern webhook/chat Notification Targets (**Discord**, **Microsoft Teams**, **Home Assistant**, **Generic Webhook**) plus branded HTML email, and zero external CDN runtime dependencies.
 
 > **Upstream Credit & Attribution**
 >
@@ -11,7 +11,8 @@ A modernized, security-hardened fork of **PHP Server Monitor** updated for **PHP
 
 ## Table of Contents
 
-- [What's New in v4.0.0](#whats-new-in-v400)
+- [What's New in v4.1.0](#whats-new-in-v410)
+- [Core v4.x Architecture & Features](#core-v4x-architecture--features)
 - [Requirements](#requirements)
 - [Deploying to a Web Server](#deploying-to-a-web-server)
   - [1. Download or Clone](#1-download-or-clone)
@@ -20,12 +21,34 @@ A modernized, security-hardened fork of **PHP Server Monitor** updated for **PHP
   - [4. Web Server Configuration (Apache & Nginx)](#4-web-server-configuration-apache--nginx)
   - [5. Set Up the Monitoring Cron Job](#5-set-up-the-monitoring-cron-job)
   - [6. Post-Install Configuration](#6-post-install-configuration)
-- [Upgrading from PHP Server Monitor v3.x](#upgrading-from-php-server-monitor-v3x)
+- [Self-Updater & Automatic Updates](#self-updater--automatic-updates)
+- [Upgrading from PHP Server Monitor v3.x or v4.0.0](#upgrading-from-php-server-monitor-v3x-or-v400)
 - [Credits & License](#credits--license)
 
 ---
 
-## What's New in v4.0.0
+## What's New in v4.1.0
+
+### Built-In GitHub Self-Updater & Admin Alerts
+- **Three Update Modes** under **Config → Updates**:
+  - **Off**: Disables automatic update checks.
+  - **Notify + 1-Click Web Update** *(default)*: Checks GitHub Releases every 6 hours, alerts admins via email (and optionally active Default Notification Targets), and provides a 1-click **Install Update** button in the web UI.
+  - **Full Auto-Update via Cron**: Automatically installs minor/patch releases (`v4.x.y`) during cron runs while holding major releases (`v5.0+`) for manual 1-click admin approval.
+- **Cryptographic Integrity & Safety**: Downloads only from strict HTTPS GitHub hosts, verifies SHA-256 checksums against `SHA256SUMS.txt` (or GitHub asset digest), saves a pre-update rollback backup in `logs/backups/` (retaining the 2 newest backups), preserves `config.php` and any custom site directories, and runs zero-downtime schema upgrades automatically on the next request.
+
+### Commercial Public Status Page
+- Overall health hero banner (**All Systems Operational**, **Degraded Performance**, **Partial Outage**, or **Major System Outage**), live auto-refresh indicator, 24-hour uptime bars, **30-day uptime %**, and a **sanitized 7-day Recent Activity timeline**.
+- **Zero Internal Leakage**: Internal hostnames, IP addresses, ports, URLs, and raw server error strings are never exposed to anonymous visitors.
+
+### Commercial Admin UX Suite
+- **Non-Blocking AJAX Checks**: Single-monitor and global **Check Now** actions run asynchronously with live spinners, toast notifications, and non-blocking PHP sessions.
+- **Fast Fleet Operations**: Status filter pills (All / Online / Offline / Paused / Public / Hidden), `/` keyboard search shortcut, 1-click **Pause/Resume** monitoring toggle, **Bulk Actions** toolbar (Check Now, Resume, Pause, Set Public/Hidden, Delete), and **SSL certificate expiry countdown badges**.
+- **Consolidated 4-Tab Logs**: Searchable **Status**, **Targets**, **Email**, and **System** logs (including updater audit entries).
+- **UI & Reliability Fixes**: Password show/hide toggles, viewport-aware dropdowns (zero table clipping), fixed `HistoryGraph` uptime percentage calculation, fixed redirect-chain final-hop HTTP status checks, fixed Forgot Password routing with branded HTML reset emails, and encrypted `proxy_password` storage.
+
+---
+
+## Core v4.x Architecture & Features
 
 ### PHP 8.2 – 8.4 & Dependency Modernization
 - Updated dependencies in `composer.json` for modern PHP (`>=8.2`, tested on PHP `8.4`): **Symfony 6.4**, **Twig 3.14**, and **PHPMailer 6.9+**.
@@ -80,10 +103,11 @@ A modernized, security-hardened fork of **PHP Server Monitor** updated for **PHP
 #### Option A — Pre-Packaged Release Archive (Recommended for Shared Hosting / cPanel / FTP)
 This archive already includes `vendor/` dependencies so **Composer is not required** on the web server.
 
-1. Download `phpservermon-v4.0.0.tar.gz` (or `.zip`) from the [**Releases**](https://github.com/houseofbugs/phpservermon/releases/latest) page.
-2. Upload and extract it into your web root (for example `/var/www/status` or `~/your-domain.example`):
+1. Download `phpservermon-v4.1.0.tar.gz` (or `.zip`) and `SHA256SUMS.txt` from the [**Releases**](https://github.com/houseofbugs/phpservermon/releases/latest) page.
+2. Verify the checksum and extract into your web root (for example `/var/www/status` or `~/your-domain.example`):
    ```bash
-   tar -xzf phpservermon-v4.0.0.tar.gz -C /var/www/status
+   sha256sum -c SHA256SUMS.txt --ignore-missing
+   tar -xzf phpservermon-v4.1.0.tar.gz -C /var/www/status
    ```
 
 #### Option B — Clone from Git + Composer (VPS / Dedicated Server)
@@ -225,16 +249,36 @@ Available CLI options in [`cron/status.cron.php`](cron/status.cron.php):
 2. **Email / SMTP**: Configure SMTP host, port, encryption, and sender address under **Config → Email**.
 3. **Notification Targets**: Open **Targets** in the sidebar to add **Discord**, **Microsoft Teams**, **Home Assistant**, or **Generic Webhook** targets, test delivery, and assign targets per monitor (or click **Attach to all monitors**).
 4. **Public Status Panel & Check Intervals**: In **Servers**, new monitors default to **Hidden (`no`)** and a **1-minute** check interval. Toggle **Public** per monitor or edit each monitor's **Check interval** (minutes), **Warning threshold**, and **Timeout** under **Settings**.
+5. **Updates**: Open **Config → Updates** to choose your update mode (**Off**, **Notify + 1-Click Web Update**, or **Full Auto-Update via Cron**) and optionally enable alerts to active Default Notification Targets.
 
 ---
 
-## Upgrading from PHP Server Monitor v3.x
+## Self-Updater & Automatic Updates
+
+PHP Server Monitor `v4.1.0+` includes a built-in GitHub Releases updater (`src/psm/Util/Update/SystemUpdater.php`) manageable from **Config → Updates** (`?mod=config#config-updates`):
+
+- **Update Modes**:
+  - `off` — Disables update checks.
+  - `notify` *(default)* — Checks GitHub Releases every 6 hours, emails admins (and optionally notifies active Default Notification Targets), and displays a 1-click **Install Update** button in the web UI.
+  - `auto` — Automatically installs minor and patch releases (`v4.x.y`) during cron execution; major releases (`v5.0+`) are held for manual 1-click admin approval.
+- **Safety & Verification**:
+  - Downloads only over HTTPS from strict GitHub hosts (`api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`).
+  - Verifies the release archive against `SHA256SUMS.txt` (or the GitHub release asset digest) before extracting.
+  - Creates a timestamped rollback backup in `logs/backups/` (keeping the 2 most recent backups and protecting `logs/` with `.htaccess`).
+  - Preserves `config.php` and any custom directories alongside the webroot, cleans up only manifest-tracked stale files inside `src/`, `vendor/`, `cron/`, and `docs/`, and runs database migrations automatically on the next request.
+- **CLI Updater**: You can also update from the command line using the modernized `./updater.sh` script, which downloads the latest `.tar.gz` and `SHA256SUMS.txt`, verifies the checksum, backs up existing files, and preserves `config.php`.
+
+---
+
+## Upgrading from PHP Server Monitor v3.x or v4.0.0
 
 1. **Back up** your MySQL database (`mysqldump`) and your existing `config.php`.
-2. **Remove or replace** the old v3.x files with the `v4.0.0` release files **except `config.php`** (keep your existing `config.php` in place with `chmod 600 config.php`).
-3. Visit **`https://status.example.com/install.php`** in your browser to run the database upgrade.
-   - Adds the `public` visibility column (`DEFAULT 'no'`). If your v3.x install used a legacy `__PUBLIC__` user assignment list, those public monitors are automatically preserved as `public = 'yes'` and the legacy `__PUBLIC__` row is removed.
-   - Creates `{prefix}targets` and `{prefix}servers_targets` (`InnoDB` / `utf8mb4`) and migrates compatible legacy webhook configs (such as Discord/Teams webhooks) into Targets.
+2. **Replace** the application files with the `v4.1.0` release files **except `config.php`** (keep your existing `config.php` in place with `chmod 600 config.php`; any custom folders in your webroot are untouched).
+3. **Database Upgrade**:
+   - **Upgrading from `v4.0.0+`**: Schema upgrades run **automatically with zero downtime** on the first web or cron request.
+   - **Upgrading from `v3.x`**: Visit **`https://status.example.com/install.php`** in your browser to run the database upgrade.
+     - Adds the `public` visibility column (`DEFAULT 'no'`). Legacy `__PUBLIC__` monitor lists are preserved as `public = 'yes'` and the legacy `__PUBLIC__` row is removed.
+     - Creates `{prefix}targets` and `{prefix}servers_targets` (`InnoDB` / `utf8mb4`) and migrates compatible legacy webhook configs into Targets.
 4. Confirm your cron job runs under **PHP 8.2+** (on shared hosting, check whether `php` CLI points to PHP 8.2/8.3/8.4 rather than an older system PHP binary).
 
 ---

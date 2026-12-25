@@ -5,7 +5,7 @@
 		<a class="btn btn-ghost btn-sm {{ item.class_active }}" href="{{ item.url|raw }}"><i class="bi bi-{{ icon }}"></i>{{ item.label }}</a>
 	{% elseif item.type == 'button' %}
 		{% set cls = item.btn_class == 'success' ? 'primary' : (item.btn_class == 'link' ? 'secondary' : (item.btn_class == 'primary' ? 'secondary' : item.btn_class)) %}
-		<a class="btn btn-{{ cls }} btn-sm {{ item.class_active }}" title="{{ item.title }}" href="{{ item.url|raw }}" {% if item.modal_id != null %}data-modal-id="{{ item.modal_id }}"{% endif %}><i class="bi bi-{{ icon }}"></i>{{ item.label }}</a>
+		<a class="btn btn-{{ cls }} btn-sm {{ item.class_active }}{% if item.modal_id != null %} show-modal{% endif %}" title="{{ item.title }}" href="{{ item.url|raw }}" {% if item.modal_id != null %}data-modal-id="{{ item.modal_id }}"{% endif %}><i class="bi bi-{{ icon }}"></i>{{ item.label }}</a>
 	{% elseif item.type == 'dropdown' %}
 		<div class="dropdown">
 			<a class="btn btn-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" href="#" aria-expanded="false"><i class="bi bi-{{ icon }}"></i>{{ item.label }}</a>

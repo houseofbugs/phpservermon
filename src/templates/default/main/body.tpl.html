@@ -30,7 +30,7 @@
 	<link href="src/templates/default/static/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
 	<link href="src/templates/default/static/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
 	<link href="src/templates/default/static/vendor/tom-select/tom-select.bootstrap5.min.css" rel="stylesheet">
-	<link href="src/templates/default/static/css/dfs.css" rel="stylesheet">
+	<link href="src/templates/default/static/css/dfs.css?v={{ version }}" rel="stylesheet">
 </head>
 <body>
 {% set alert_icons = { 'danger': 'x-octagon', 'success': 'check-circle', 'warning': 'exclamation-triangle', 'info': 'info-circle', 'primary': 'info-circle' } %}
@@ -63,7 +63,7 @@
 		<header class="app-topbar">
 			{% if is_public_page %}
 			<a class="brand border-0 p-0 me-2" href="{{ is_logged_in ? 'public.php' : 'index.php' }}">{{ layout.brand_mark() }}<span class="brand-text">{{ brand_name }}</span></a>
-			<span class="chip"><span class="dot is-up"></span>Public Status</span>
+			<span class="chip"><span class="dot {{ overall_status_class|default('is-up') }}"></span>Public Status</span>
 			{% else %}
 			<button class="icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#appSidebar" aria-controls="appSidebar" aria-label="Open menu"><i class="bi bi-list"></i></button>
 			<button class="icon-btn d-none d-lg-inline-grid" type="button" onclick="dfsToggleSidebar()" aria-label="Collapse sidebar" title="Collapse sidebar"><i class="bi bi-layout-sidebar"></i></button>
@@ -151,8 +151,9 @@
 	</div>
 {% endif %}
 	{{ html_modal|raw }}
+	<div id="dfs-toasts" class="dfs-toast-stack" aria-live="polite" aria-atomic="true"></div>
 	<script src="src/templates/default/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 	<script src="src/templates/default/static/vendor/tom-select/tom-select.complete.min.js"></script>
-	<script src="src/templates/default/static/js/app.js"></script>
+	<script src="src/templates/default/static/js/app.js?v={{ version }}"></script>
 </body>
 </html>

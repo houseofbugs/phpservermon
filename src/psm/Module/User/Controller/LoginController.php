@@ -168,6 +168,12 @@ class LoginController extends AbstractController
             'label_reset' => psm_get_lang('login', 'password_reset'),
             'label_go_back' => psm_get_lang('system', 'go_back'),
             'value_user_name' => $user->user_name,
+            'url_reset_action' => psm_build_url(array(
+                'mod' => 'user_login',
+                'action' => 'reset',
+                'user_id' => $user_id,
+                'token' => $token,
+            )),
         );
         return $this->twig->render('module/user/login/reset.tpl.html', $tpl_data);
     }
@@ -180,19 +186,36 @@ class LoginController extends AbstractController
      */
     protected function sendPasswordForgotMail($user_id, $user_email, $user_password_reset_hash)
     {
-        $mail = psm_build_mail();
-        $mail->Subject = psm_get_lang('login', 'password_reset_email_subject');
-
         $url = psm_build_url(array(
+            'mod' => 'user_login',
             'action' => 'reset',
             'user_id' => $user_id,
             'token' => $user_password_reset_hash,
         ), true, false);
-        $body = psm_get_lang('login', 'password_reset_email_body');
-        $body = str_replace('%link%', $url, $body);
-        $mail->Body = $body;
-        $mail->AltBody = str_replace('<br/>', "\n", $body);
+        $siteTitle = psm_site_title();
+        $rawSubject = psm_get_lang('login', 'password_reset_email_subject');
+        $bodyHtml = '<p style="margin:0 0 12px;">A password reset was requested for your account on <strong>'
+            . htmlspecialchars($siteTitle, ENT_QUOTES, 'UTF-8') . '</strong>.</p>'
+            . '<p style="margin:0;">Click the button below to choose a new password. '
+            . 'This link expires in 1 hour. If you did not request this, you can safely ignore this email.</p>';
+        $bodyText = "A password reset was requested for your account on {$siteTitle}.\n"
+            . "Open the link below within 1 hour to choose a new password:\n{$url}\n\n"
+            . "If you did not request this, you can safely ignore this email.";
 
+        list($subject, $html, $text) = \psm\Util\Notify\EmailRenderer::renderSystemNotice(
+            $rawSubject,
+            'Reset your password',
+            $bodyHtml,
+            $bodyText,
+            'Reset Password',
+            $url
+        );
+
+        $mail = psm_build_mail();
+        $mail->isHTML(true);
+        $mail->Subject = $subject;
+        $mail->Body = $html;
+        $mail->AltBody = $text;
         $mail->AddAddress($user_email);
         $mail->Send();
     }

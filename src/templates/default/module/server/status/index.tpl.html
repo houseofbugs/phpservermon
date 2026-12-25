@@ -1,12 +1,119 @@
 {% import 'main/macros.tpl.html' as macro %}
 {{ macro.input_csrf() }}
 {% set groups = [
-	{ 'items': servers_offline, 'cls': 'is-down', 'label': label_offline },
-	{ 'items': servers_warning, 'cls': 'is-warn', 'label': 'warning' },
-	{ 'items': servers_online, 'cls': 'is-up', 'label': label_online }
+	{ 'items': servers_offline, 'cls': 'is-down', 'label': 'Outage' },
+	{ 'items': servers_warning, 'cls': 'is-warn', 'label': 'Degraded' },
+	{ 'items': servers_online, 'cls': 'is-up', 'label': 'Operational' }
 ] %}
 {% set type_icons = { 'website': 'globe2', 'service': 'plug', 'ping': 'broadcast' } %}
-<div id="status-board" data-layout="{{ layout }}" data-refresh="{{ auto_refresh_seconds|default(0) }}">
+
+<div id="status-board" data-layout="{{ layout }}" data-refresh="{{ auto_refresh_seconds|default(0) }}" data-server-csrf="{{ csrf_server_token|default('') }}">
+{% if is_public_page %}
+	<!-- Commercial Public Status Page -->
+	<div class="public-status-shell">
+		<section class="status-hero {{ overall.cls }}">
+			<div class="sh-icon"><i class="bi bi-{{ overall.icon }}"></i></div>
+			<div class="sh-body">
+				<h1 class="sh-title">{{ overall.title }}</h1>
+				<p class="sh-subtitle">{{ overall.subtitle }}</p>
+			</div>
+			<div class="sh-meta">
+				{% if overall.uptime_30d is not null %}
+				<div class="sh-metric">
+					<span class="sh-metric-val tabular">{{ overall.uptime_30d }}%</span>
+					<span class="sh-metric-lbl">30-day uptime</span>
+				</div>
+				{% endif %}
+				<div class="sh-refresh">
+					<span class="dot {{ overall.cls }}"></span>
+					<span>Updated {{ overall.last_check_nice }}{% if auto_refresh_seconds|default(0) > 0 %} · Live {{ auto_refresh_seconds }}s{% endif %}</span>
+				</div>
+			</div>
+		</section>
+
+		{% if kpi.total == 0 %}
+		<div class="card empty-state">
+			<i class="bi bi-activity"></i>
+			<h5 class="text-body">No public services</h5>
+			<p>No monitors are currently published to this status page.</p>
+			{% if not is_logged_in %}<div><a class="btn btn-primary" href="index.php?mod=user_login"><i class="bi bi-box-arrow-in-right"></i>Login</a></div>{% endif %}
+		</div>
+		{% else %}
+		<section class="card public-services-card mb-4">
+			<div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+				<span class="d-flex align-items-center gap-2"><i class="bi bi-hdd-stack text-primary"></i>Services</span>
+				<span class="small text-muted fw-normal">{{ kpi.online }}/{{ kpi.total }} operational</span>
+			</div>
+			<div class="public-service-list">
+				{% for group in groups %}
+				{% for server in group.items %}
+				<div class="public-service-row {{ group.cls }}">
+					<div class="psr-top">
+						<div class="psr-name">
+							<span class="dot {{ group.cls }}"></span>
+							<span class="fw-semibold text-body">{{ server.label }}</span>
+							<span class="chip d-none d-sm-inline-flex"><i class="bi bi-{{ type_icons[server.type]|default('hdd') }}"></i>{{ server.type_label }}</span>
+						</div>
+						<div class="psr-stats">
+							{% if group.cls != 'is-down' and server.rtime_ms is not null %}
+							<span class="small text-muted tabular d-none d-md-inline">{{ server.rtime_ms }} ms</span>
+							{% endif %}
+							{% if server.uptime_24h is not null %}
+							<span class="small text-muted tabular d-none d-sm-inline">24h: <strong class="text-body">{{ server.uptime_24h }}%</strong></span>
+							{% endif %}
+							{% if server.uptime_30d is not null %}
+							<span class="small text-muted tabular d-none d-md-inline">30d: <strong class="text-body">{{ server.uptime_30d }}%</strong></span>
+							{% endif %}
+							<span class="status-pill {{ group.cls }}">{{ group.label }}</span>
+						</div>
+					</div>
+					<div class="uptime-strip" aria-label="Uptime last 24 hours">
+						{% for b in server.strip %}<span class="{{ b }}" title="{{ 24 - loop.index0 }}h ago: {{ b == 'none' ? 'no data' : b }}"></span>{% endfor %}
+					</div>
+					<div class="uptime-legend">
+						<span>24 hours ago</span>
+						<span>{% if server.uptime_24h is not null %}{{ server.uptime_24h }}% uptime{% else %}Monitoring active{% endif %}</span>
+						<span>Now</span>
+					</div>
+				</div>
+				{% endfor %}
+				{% endfor %}
+			</div>
+		</section>
+
+		<section class="card public-incidents-card">
+			<div class="card-header d-flex align-items-center gap-2">
+				<i class="bi bi-clock-history text-primary"></i>Recent Activity <span class="text-muted fw-normal small">· Past 7 days</span>
+			</div>
+			<div class="card-body">
+				{% if public_incidents is empty %}
+				<div class="d-flex align-items-center gap-2 text-muted py-2">
+					<i class="bi bi-check-circle-fill text-success fs-5"></i>
+					<span>No incidents reported in the past 7 days.</span>
+				</div>
+				{% else %}
+				<ul class="incident-timeline">
+					{% for inc in public_incidents %}
+					<li class="it-item {{ inc.event_type == 'recovered' ? 'is-up' : 'is-down' }}">
+						<span class="dot {{ inc.event_type == 'recovered' ? 'is-up' : 'is-down' }}"></span>
+						<div class="it-content">
+							<div class="d-flex flex-wrap align-items-center gap-2">
+								<strong class="text-body">{{ inc.server_label }}</strong>
+								<span class="status-pill {{ inc.event_type == 'recovered' ? 'is-up' : 'is-down' }}">{{ inc.event_type == 'recovered' ? 'Resolved' : 'Outage' }}</span>
+							</div>
+							<div class="small text-muted">{{ inc.summary }}</div>
+						</div>
+						<time class="small text-muted tabular ms-auto text-nowrap" title="{{ inc.datetime_iso }}">{{ inc.datetime_nice }}</time>
+					</li>
+					{% endfor %}
+				</ul>
+				{% endif %}
+			</div>
+		</section>
+		{% endif %}
+	</div>
+{% else %}
+	<!-- Authenticated Admin / User Status Board -->
 	<div class="kpi-grid">
 		<div class="card kpi">
 			<span class="kpi-label">Monitors</span>
@@ -33,39 +140,34 @@
 	</div>
 
 	{% if kpi.total == 0 %}
-	{% if is_public_page %}
-	<div class="card empty-state">
-		<i class="bi bi-activity"></i>
-		<h5 class="text-body">No public services</h5>
-		<p>No monitors are currently published to the public status page.</p>
-		{% if not is_logged_in %}<div><a class="btn btn-primary" href="index.php?mod=user_login"><i class="bi bi-box-arrow-in-right"></i>Login</a></div>{% endif %}
-	</div>
-	{% else %}
 	<div class="card empty-state">
 		<i class="bi bi-activity"></i>
 		<h5 class="text-body">{{ label_none }}</h5>
 		<p>Add your first website, service or host to start monitoring.</p>
 		<div><a class="btn btn-primary" href="{{ url_save|raw }}"><i class="bi bi-plus-lg"></i>{{ label_add_server }}</a></div>
 	</div>
-	{% endif %}
 	{% else %}
 
 	<div id="flow-layout" {% if layout %}hidden{% endif %}>
 		<div class="monitor-grid">
 			{% for group in groups %}
 			{% for server in group.items %}
-			{% if is_public_page %}<div class="card monitor-card {{ group.cls }}">{% else %}<a class="card monitor-card {{ group.cls }}" href="{{ server.url_view|raw }}">{% endif %}
+			<div class="card monitor-card {{ group.cls }} clickable" data-href="{{ server.url_view|raw }}" data-server-id="{{ server.server_id }}">
 				<div class="mc-head">
 					<span class="dot {{ group.cls }}"></span>
-					<span class="mc-title" title="{{ server.label }}">{{ server.label }}</span>
+					<a class="mc-title text-body" href="{{ server.url_view|raw }}" title="{{ server.label }}">{{ server.label }}</a>
 					<span class="mc-latency {% if group.cls == 'is-up' and server.rtime_ms is not null and server.rtime_ms < 300 %}is-fast{% endif %}">
 						{% if group.cls != 'is-down' and server.rtime_ms is not null %}{{ server.rtime_ms }} ms{% else %}—{% endif %}
 					</span>
+					<button type="button" class="btn btn-ghost btn-sm p-1 js-check-one" data-server-id="{{ server.server_id }}" title="Check now" aria-label="Check {{ server.label }} now"><i class="bi bi-arrow-repeat"></i></button>
 				</div>
 				<div class="mc-meta">
 					<span><i class="bi bi-{{ type_icons[server.type]|default('hdd') }}"></i>{{ server.type_label }}</span>
-					<span><i class="bi bi-clock-history"></i>{{ server.last_checked_nice }}</span>
+					<span class="mc-last-check"><i class="bi bi-clock-history"></i>{{ server.last_checked_nice }}</span>
 					{% if server.uptime_24h is not null %}<span><i class="bi bi-graph-up"></i>{{ server.uptime_24h }}%</span>{% endif %}
+					{% if server.ssl_cert_days is not null %}
+					<span class="{{ server.ssl_cert_days < 0 ? 'text-danger' : (server.ssl_cert_days < 14 ? 'text-warning' : '') }}" title="SSL certificate validity"><i class="bi bi-shield-lock"></i>{{ server.ssl_cert_days }}d</span>
+					{% endif %}
 				</div>
 				{% if group.cls == 'is-down' %}
 				<div class="mc-error" title="{{ server.error }}"><i class="bi bi-exclamation-circle"></i> {{ server.error|default(label_offline) }} · {{ label_last_online }} {{ server.last_online_nice }}</div>
@@ -74,9 +176,9 @@
 					<div class="uptime-strip" aria-label="Uptime last 24 hours">
 						{% for b in server.strip %}<span class="{{ b }}" title="{{ 24 - loop.index0 }}h ago: {{ b == 'none' ? 'no data' : b }}"></span>{% endfor %}
 					</div>
-					<div class="uptime-legend"><span>24h</span><span>now</span></div>
+					<div class="uptime-legend"><span>24h</span><span>{% if server.uptime_30d is not null %}30d: {{ server.uptime_30d }}%{% else %}now{% endif %}</span></div>
 				</div>
-			{% if is_public_page %}</div>{% else %}</a>{% endif %}
+			</div>
 			{% endfor %}
 			{% endfor %}
 		</div>
@@ -94,16 +196,17 @@
 							<th scope="col">{{ label_last_check }}</th>
 							<th scope="col">{{ label_last_online }}</th>
 							<th scope="col" style="min-width: 180px;">24h</th>
+							<th scope="col" class="text-end"><span class="visually-hidden">Check</span></th>
 						</tr>
 					</thead>
 					<tbody>
 						{% for group in groups %}
 						{% for server in group.items %}
-						<tr {% if not is_public_page %}class="clickable" data-href="{{ server.url_view|raw }}"{% endif %}>
+						<tr class="clickable" data-href="{{ server.url_view|raw }}">
 							<th scope="row">
 								<div class="d-flex align-items-center gap-2">
 									<span class="dot {{ group.cls }}"></span>
-									{% if is_public_page %}<span class="text-body">{{ server.label }}</span>{% else %}<a href="{{ server.url_view|raw }}" class="text-body">{{ server.label }}</a>{% endif %}
+									<a href="{{ server.url_view|raw }}" class="text-body">{{ server.label }}</a>
 								</div>
 							</th>
 							<td><span class="chip"><i class="bi bi-{{ type_icons[server.type]|default('hdd') }}"></i>{{ server.type_label }}</span></td>
@@ -111,6 +214,7 @@
 							<td class="text-muted">{{ server.last_checked_nice }}</td>
 							<td class="text-muted">{{ server.last_online_nice }}</td>
 							<td><div class="uptime-strip" style="height:16px">{% for b in server.strip %}<span class="{{ b }}"></span>{% endfor %}</div></td>
+							<td class="text-end"><button type="button" class="btn btn-ghost btn-sm js-check-one" data-server-id="{{ server.server_id }}" title="Check now" aria-label="Check {{ server.label }} now"><i class="bi bi-arrow-repeat"></i></button></td>
 						</tr>
 						{% endfor %}
 						{% endfor %}
@@ -120,4 +224,5 @@
 		</div>
 	</div>
 	{% endif %}
+{% endif %}
 </div>

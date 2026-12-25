@@ -145,6 +145,11 @@ namespace {
 
     if ($status !== 'off') {
         $autorun->run(true, $status);
+        try {
+            (new \psm\Util\Update\SystemUpdater($db))->runCron();
+        } catch (\Throwable $e) {
+            // Never let update checks leave cron lock stuck
+        }
     } else {
         set_time_limit(60);
         if (false === defined('CRON_DOWN_INTERVAL')) {

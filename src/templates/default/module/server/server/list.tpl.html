@@ -1,43 +1,80 @@
 {% import 'main/macros.tpl.html' as macro %}
 {% set type_icons = { 'Website': 'globe2', 'Service': 'plug', 'Ping': 'broadcast' } %}
-<div data-search-scope>
+<div data-search-scope id="servers-scope" data-server-csrf="{{ csrf_server_token|default('') }}">
 	<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+		<div class="d-flex flex-wrap gap-1 align-items-center" role="group" aria-label="Filter by status">
+			<button type="button" class="filter-pill active" data-filter="all">All <span class="badge rounded-pill">{{ filter_counts.all|default(servers|length) }}</span></button>
+			<button type="button" class="filter-pill is-up" data-filter="online">Online <span class="badge rounded-pill">{{ filter_counts.online|default(0) }}</span></button>
+			{% if filter_counts.warning|default(0) > 0 %}<button type="button" class="filter-pill is-warn" data-filter="warning">Degraded <span class="badge rounded-pill">{{ filter_counts.warning }}</span></button>{% endif %}
+			<button type="button" class="filter-pill is-down" data-filter="offline">Down <span class="badge rounded-pill">{{ filter_counts.offline|default(0) }}</span></button>
+			<button type="button" class="filter-pill" data-filter="paused">Paused <span class="badge rounded-pill">{{ filter_counts.paused|default(0) }}</span></button>
+		</div>
 		{{ macro.table_search(label_search) }}
-		<span class="text-muted small">{{ servers|length }} monitors</span>
 	</div>
+
+	{% if user_level == 10 %}
+	<form method="post" action="{{ url_bulk|raw }}" id="bulk-servers-form">
+		<input type="hidden" name="csrf" value="{{ csrf_server_token|default('') }}">
+		<input type="hidden" name="bulk_action" id="bulk-action-input" value="">
+		<div class="bulk-toolbar card mb-3" id="bulk-toolbar" hidden>
+			<div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2">
+				<span class="small fw-semibold"><span id="bulk-count">0</span> selected</span>
+				<div class="ms-auto d-flex flex-wrap gap-1">
+					<button type="button" class="btn btn-secondary btn-sm js-bulk-btn" data-bulk="check"><i class="bi bi-arrow-repeat"></i>Check</button>
+					<button type="button" class="btn btn-secondary btn-sm js-bulk-btn" data-bulk="resume"><i class="bi bi-play-fill"></i>Resume</button>
+					<button type="button" class="btn btn-secondary btn-sm js-bulk-btn" data-bulk="pause"><i class="bi bi-pause-fill"></i>Pause</button>
+					<button type="button" class="btn btn-secondary btn-sm js-bulk-btn" data-bulk="public"><i class="bi bi-globe2"></i>Public</button>
+					<button type="button" class="btn btn-secondary btn-sm js-bulk-btn" data-bulk="private"><i class="bi bi-eye-slash"></i>Hide</button>
+					<button type="button" class="btn btn-danger btn-sm js-bulk-btn" data-bulk="delete"><i class="bi bi-trash3"></i>Delete</button>
+				</div>
+			</div>
+		</div>
+	{% endif %}
+
 	<div class="card table-card">
 		<div class="table-responsive">
 			<table class="table table-hover">
 				<thead>
 					<tr>
+						{% if user_level == 10 %}<th scope="col" style="width:36px;"><input class="form-check-input" type="checkbox" id="bulk-select-all" aria-label="Select all monitors"></th>{% endif %}
 						<th scope="col">{{ label_label }}</th>
 						<th scope="col" class="d-none d-md-table-cell">{{ label_domain }}</th>
 						<th scope="col">{{ label_type }}</th>
 						<th scope="col">Interval</th>
 						<th scope="col">{{ label_rtime }}</th>
-						<th scope="col">{{ label_last_online }}</th>
-						<th scope="col" class="d-none d-xxl-table-cell">{{ label_last_offline }}</th>
+						<th scope="col" class="d-none d-xl-table-cell">{{ label_last_online }}</th>
 						<th scope="col">Public</th>
 						<th scope="col">{{ label_monitoring }}</th>
-						{% if user_level == 10 %}<th scope="col" class="text-end"><span class="visually-hidden">{{ label_action }}</span></th>{% endif %}
+						<th scope="col" class="text-end"><span class="visually-hidden">{{ label_action }}</span></th>
 					</tr>
 				</thead>
 				<tbody>
-					<tr class="no-result"><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-search"></i> No matching monitors</td></tr>
+					<tr class="no-result"><td colspan="{{ user_level == 10 ? 10 : 9 }}" class="text-center text-muted py-4"><i class="bi bi-search"></i> No matching monitors</td></tr>
 					{% for server in servers %}
-					<tr class="clickable" data-href="{{ server.url_view|raw }}">
+					<tr class="clickable" data-href="{{ server.url_view|raw }}" data-state="{{ server.filter_state|default('online') }}" data-server-id="{{ server.server_id }}">
+						{% if user_level == 10 %}<td><input class="form-check-input js-bulk-check" type="checkbox" name="server_ids[]" value="{{ server.server_id }}" aria-label="Select {{ server.label }}"></td>{% endif %}
 						<th scope="row">
 							<div class="d-flex align-items-center gap-2">
-								<span class="dot {{ macro.status_class(server.status) }}" title="{{ server.status }}"></span>
+								<span class="dot {{ server.active == 'yes' ? macro.status_class(server.status)|trim : '' }}" title="{{ server.active == 'yes' ? server.status : 'paused' }}"></span>
 								<a href="{{ server.url_view|raw }}" class="text-body" title="{{ label_view }}">{{ server.label }}</a>
 							</div>
 						</th>
-						<td class="text-muted text-truncate d-none d-md-table-cell" style="max-width: 220px;">{{ server.ip|striptags }}{% if server.port %}<span class="opacity-75">:{{ server.port }}</span>{% endif %}</td>
+						<td class="text-muted text-truncate d-none d-md-table-cell" style="max-width: 240px;">
+							<span>{{ server.ip|striptags }}{% if server.port %}<span class="opacity-75">:{{ server.port }}</span>{% endif %}</span>
+							{% if server.ssl_cert_days is not null %}
+								{% if server.ssl_cert_days < 0 %}
+								<span class="chip text-danger border-danger-subtle ms-1" title="SSL certificate expired"><i class="bi bi-shield-x"></i>SSL exp</span>
+								{% elseif server.ssl_cert_days < 14 %}
+								<span class="chip text-warning border-warning-subtle ms-1" title="SSL certificate expires in {{ server.ssl_cert_days }} days"><i class="bi bi-shield-exclamation"></i>SSL {{ server.ssl_cert_days }}d</span>
+								{% else %}
+								<span class="chip ms-1" title="SSL certificate valid for {{ server.ssl_cert_days }} days"><i class="bi bi-shield-check"></i>SSL {{ server.ssl_cert_days }}d</span>
+								{% endif %}
+							{% endif %}
+						</td>
 						<td><span class="chip"><i class="bi bi-{{ type_icons[server.type]|default('hdd') }}"></i>{{ server.type }}</span></td>
-						<td><span class="chip"><i class="bi bi-arrow-repeat"></i>{{ server.check_interval|default(1) }}m</span></td>
-						<td class="tabular">{{ (server.rtime * 1000)|round }} ms</td>
-						<td class="text-muted">{{ server.last_online }}</td>
-						<td class="text-muted d-none d-xxl-table-cell">{{ server.last_offline }}</td>
+						<td><span class="chip tabular"><i class="bi bi-arrow-repeat"></i>{{ server.check_interval|default(1) }}m</span></td>
+						<td class="tabular js-rtime">{% if server.active == 'yes' and server.status != 'off' %}{{ (server.rtime * 1000)|round }} ms{% else %}—{% endif %}</td>
+						<td class="text-muted d-none d-xl-table-cell">{{ server.last_online }}</td>
 						<td>
 							{% if user_level == 10 %}
 								{% if server.public|lower == 'yes' %}
@@ -54,29 +91,42 @@
 							{% endif %}
 						</td>
 						<td>
-							<div class="d-flex gap-2 text-muted fs-6">
-								{% if server.active|lower == 'yes' %}<i class="bi bi-eye text-body" title="{{ server.active_title }}"></i>{% else %}<i class="bi bi-eye-slash" title="{{ server.active_title }}"></i>{% endif %}
+							<div class="d-flex align-items-center gap-2 text-muted fs-6">
+								{% if user_level == 10 %}
+									{% if server.active|lower == 'yes' %}
+									<a href="{{ server.url_toggle_active|raw }}" class="chip text-success border-success-subtle" title="Monitoring active — click to pause"><i class="bi bi-pause-fill"></i>Active</a>
+									{% else %}
+									<a href="{{ server.url_toggle_active|raw }}" class="chip text-warning border-warning-subtle" title="Monitoring paused — click to resume"><i class="bi bi-play-fill"></i>Paused</a>
+									{% endif %}
+								{% else %}
+									<span class="chip">{{ server.active|lower == 'yes' ? 'Active' : 'Paused' }}</span>
+								{% endif %}
 								{% if server.email|lower == 'yes' and config.email %}<i class="bi bi-envelope" title="{{ label_email }}"></i>{% endif %}
 								{% if server.target_count > 0 %}<span class="d-inline-flex align-items-center gap-1" title="{{ server.target_count }} notification target(s)"><i class="bi bi-send"></i><small>{{ server.target_count }}</small></span>{% endif %}
 							</div>
 						</td>
-						{% if user_level == 10 %}
 						<td class="text-end">
-							<div class="dropdown">
-								<button class="btn btn-ghost btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions"><i class="bi bi-three-dots"></i></button>
-								<div class="dropdown-menu dropdown-menu-end">
-									<a class="dropdown-item" href="{{ server.url_view|raw }}"><i class="bi bi-eye"></i>{{ label_view }}</a>
-									<a class="dropdown-item" href="{{ server.url_edit|raw }}"><i class="bi bi-pencil"></i>{{ label_edit }}</a>
-									<div class="dropdown-divider"></div>
-									<a class="dropdown-item text-danger show-modal" href="{{ server.url_delete|raw }}" data-modal-id="delete" data-modal-param="{{ server.label }}"><i class="bi bi-trash3"></i>{{ label_delete }}</a>
+							<div class="d-inline-flex align-items-center gap-1">
+								<button type="button" class="btn btn-ghost btn-sm js-check-one" data-server-id="{{ server.server_id }}" title="Check now" aria-label="Check {{ server.label }} now"><i class="bi bi-arrow-repeat"></i></button>
+								{% if user_level == 10 %}
+								<div class="dropdown">
+									<button class="btn btn-ghost btn-sm" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions"><i class="bi bi-three-dots"></i></button>
+									<div class="dropdown-menu dropdown-menu-end">
+										<a class="dropdown-item" href="{{ server.url_view|raw }}"><i class="bi bi-eye"></i>{{ label_view }}</a>
+										<a class="dropdown-item" href="{{ server.url_edit|raw }}"><i class="bi bi-pencil"></i>{{ label_edit }}</a>
+										<a class="dropdown-item" href="{{ server.url_toggle_active|raw }}"><i class="bi bi-{{ server.active == 'yes' ? 'pause' : 'play' }}"></i>{{ server.active == 'yes' ? 'Pause monitoring' : 'Resume monitoring' }}</a>
+										<div class="dropdown-divider"></div>
+										<a class="dropdown-item text-danger show-modal" href="{{ server.url_delete|raw }}" data-modal-id="delete" data-modal-param="{{ server.label }}"><i class="bi bi-trash3"></i>{{ label_delete }}</a>
+									</div>
 								</div>
+								{% endif %}
 							</div>
 						</td>
-						{% endif %}
 					</tr>
 					{% endfor %}
 				</tbody>
 			</table>
 		</div>
 	</div>
+	{% if user_level == 10 %}</form>{% endif %}
 </div>

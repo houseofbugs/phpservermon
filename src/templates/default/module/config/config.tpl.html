@@ -1,91 +1,310 @@
 {% import 'main/macros.tpl.html' as macro %}
 <form name="edit_config" class="form-narrow" action="index.php?mod=config&action=save" id="edit_config" method="post">
+    {{ macro.input_csrf() }}
     <!-- Nav tabs -->
     <ul class="nav nav-underline mb-4" id="config_tab" role="tablist">
         <li class="nav-item">
-            <a class="nav-link {{ general_active }}" id="config-general-tab" data-bs-toggle="tab" href="#config-general"
-                role="tab" aria-controls="config-general" aria-selected="{% if general_active %}true{% else %}false{% endif %}">{{
-                label_general }}</a>
+            <a class="nav-link {{ general_active|default('') }}" id="config-general-tab" data-bs-toggle="tab" href="#config-general"
+                role="tab" aria-controls="config-general" aria-selected="{% if general_active|default('') %}true{% else %}false{% endif %}">
+                <i class="bi bi-sliders"></i>{{ label_general }}
+            </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link {{ email_active }}" id="config-email-tab" data-bs-toggle="tab" href="#config-email" role="tab"
-                aria-controls="config-email" aria-selected="{% if email_active %}true{% else %}false{% endif %}">{{
-                label_tab_email }}</a>
+            <a class="nav-link {{ email_active|default('') }}" id="config-email-tab" data-bs-toggle="tab" href="#config-email" role="tab"
+                aria-controls="config-email" aria-selected="{% if email_active|default('') %}true{% else %}false{% endif %}">
+                <i class="bi bi-envelope"></i>{{ label_tab_email }}
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {{ updates_active|default('') }}" id="config-updates-tab" data-bs-toggle="tab" href="#config-updates" role="tab"
+                aria-controls="config-updates" aria-selected="{% if updates_active|default('') %}true{% else %}false{% endif %}">
+                <i class="bi bi-cloud-arrow-down"></i>Updates
+                {% if update_release and update_release.update_available %}<span class="badge rounded-pill text-bg-primary">New</span>{% endif %}
+            </a>
         </li>
     </ul>
+
     <!-- Tab panes -->
     <div class="tab-content">
-        <div class="tab-pane {{ general_active }}" id="config-general" role="tabpanel" aria-labelledby="config-general-tab">
+        <div class="tab-pane {{ general_active|default('') }}" id="config-general" role="tabpanel" aria-labelledby="config-general-tab">
             <!-- General settings -->
-            <div class="card form-section"><div class="card-header">{{ label_general }}</div><div class="card-body">
-                <!-- Site title -->
+            <div class="card form-section"><div class="card-header"><i class="bi bi-gear"></i>{{ label_general }}</div><div class="card-body">
                 {{ macro.input_field("text", "site_title", null, "site_title", label_site_title, site_title, label_site_title, "255", "site_title_help", label_site_title_description) }}
-                <!-- Update check -->
-                {{ macro.input_checkbox("show_update", "show_update[]", label_show_update, show_update_checked) }}
-                <!-- Language -->
                 {{ macro.input_select("language", "language", label_language, languages, language_current) }}
-                <!-- Auto refresh -->
                 {{ macro.input_field("number", "auto_refresh_servers", null, "auto_refresh_servers", label_auto_refresh, auto_refresh_servers, "0", "10", "auto_refresh_description", null, label_seconds) }}
-                <!-- Password encryption key -->
-                <!-- TODO how does the encryption function works currently? -->
                 {{ macro.input_field("text", "password_encrypt_key", null, "password_encrypt_key", label_password_encrypt_key, password_encrypt_key, "cab03a766...", "40", "password_encrypt_key_help", label_password_encrypt_key_note) }}
             </div></div>
             <!-- Notification settings -->
-            <div class="card form-section"><div class="card-header">{{ label_settings_notification }}</div><div class="card-body">
-                <!-- Combine notifications -->
+            <div class="card form-section"><div class="card-header"><i class="bi bi-bell"></i>{{ label_settings_notification }}</div><div class="card-body">
                 {{ macro.input_checkbox("combine_notifications", "combine_notifications[]", label_combine_notifications, combine_notifications_checked, "combine_notifications_help", label_combine_notifications_description) }}
-                <!-- Alert type -->
                 {{ macro.input_select("alert_type", "alert_type", label_alert_type, alert_type, alert_type_selected, "alert_type_help", label_alert_type_description) }}
             </div></div>
             <!-- Log settings -->
-            <div class="card form-section"><div class="card-header">{{ label_settings_log }}</div><div class="card-body">
-                <!-- log_enabled -->
-                {{ macro.input_checkbox("log_status", "log_status[]", label_log_status, log_status_checked, "log_status_help", label_log_status_description ) }}
-                <!-- log retention period -->
-                {{ macro.input_field("text", "log_retention_period", null, "log_retention_period", label_log_retention_period, log_retention_period, "0", "3", "log_retention_period_help", null, label_days) }}
+            <div class="card form-section"><div class="card-header"><i class="bi bi-journal-text"></i>{{ label_settings_log }}</div><div class="card-body">
+                {{ macro.input_checkbox("log_status", "log_status[]", label_log_status, log_status_checked, "log_status_help", label_log_status_description) }}
+                {{ macro.input_checkbox("log_targets", "log_targets[]", "Log notification target deliveries", log_targets_checked|default('')) }}
+                {{ macro.input_field("number", "log_retention_period", null, "log_retention_period", label_log_retention_period, log_retention_period, "0", "5", "log_retention_period_help", null, label_days) }}
             </div></div>
             <!-- Proxy settings -->
-            <div class="card form-section"><div class="card-header">{{ label_settings_proxy }}</div><div class="card-body">
-                <!-- enable proxy -->
-                {{ macro.input_checkbox("proxy", "proxy[]", label_proxy, proxy_checked, "proxy_help", label_alert_proxy ) }}
-                <!-- proxy url -->
+            <div class="card form-section"><div class="card-header"><i class="bi bi-diagram-2"></i>{{ label_settings_proxy }}</div><div class="card-body">
+                {{ macro.input_checkbox("proxy", "proxy[]", label_proxy, proxy_checked, "proxy_help", label_alert_proxy) }}
                 {{ macro.input_field("text", "proxy_url", null, "proxy_url", label_proxy_url, proxy_url, label_proxy_url, null, "proxy_url_help", label_alert_proxy_url) }}
-                <!-- proxy user -->
-                {{ macro.input_field("text", "proxy_user", null, "proxy_user", label_proxy_user, proxy_user, label_proxy_user, null, null, null, null, true) }}
-                <!-- proxy password -->
-                {{ macro.input_field("password", "proxy_password", null, "proxy_password", label_proxy_password, proxy_password, label_proxy_password, null, null, null, null, true) }}
-                <div class="d-flex gap-2 mt-2">{{ macro.button_save("general_submit",  label_save) }}</div>
+                {{ macro.input_field("text", "proxy_user", null, "proxy_user", label_proxy_user, proxy_user, label_proxy_user, null, null, null, null, false, false, false, "off") }}
+                {{ macro.input_field("password", "proxy_password", null, "proxy_password", label_proxy_password, proxy_password, label_leave_blank, "255", null, null, null, false, false, false, "new-password") }}
             </div></div>
+            <div class="form-actions">
+                {{ macro.button_save("general_submit", label_save) }}
+            </div>
         </div>
-        <div class="tab-pane {{ email_active }}" id="config-email" role="tabpanel" aria-labelledby="config-email-tab">
-            <div class="card form-section"><div class="card-header">{{ label_settings_email }}</div><div class="card-body">
-                <!-- enable email -->
+
+        <div class="tab-pane {{ email_active|default('') }}" id="config-email" role="tabpanel" aria-labelledby="config-email-tab">
+            <div class="card form-section"><div class="card-header"><i class="bi bi-envelope"></i>{{ label_settings_email }}</div><div class="card-body">
                 {{ macro.input_checkbox("email_status", "email_status[]", label_email_status, email_status_checked) }}
-                <!-- enable email log -->
                 {{ macro.input_checkbox("log_email", "log_email[]", label_log_email, log_email_checked) }}
-                <!-- email name -->
                 {{ macro.input_field("text", "email_from_name", null, "email_from_name", label_email_from_name, email_from_name, label_email_from_name, "255") }}
-                <!-- email address -->
                 {{ macro.input_field("email", "email_from_email", null, "email_from_email", label_email_from_email, email_from_email, label_email_from_email, "255") }}
             </div></div>
-            <div class="card form-section"><div class="card-header">SMTP</div><div class="card-body">
-                <!-- enable smtp -->
+            <div class="card form-section"><div class="card-header"><i class="bi bi-server"></i>SMTP</div><div class="card-body">
                 {{ macro.input_checkbox("email_smtp", "email_smtp[]", label_email_smtp, email_smtp_checked) }}
-                <!-- smtp host -->
                 {{ macro.input_field("text", "email_smtp_host", null, "email_smtp_host", label_email_smtp_host, email_smtp_host, label_email_smtp_host, "255") }}
-                <!-- smtp host -->
                 {{ macro.input_field("number", "email_smtp_port", null, "email_smtp_port", label_email_smtp_port, email_smtp_port, label_email_smtp_port, "5") }}
-                <!-- smtp security -->
                 {{ macro.input_select("email_smtp_security", "email_smtp_security", label_email_smtp_security, email_smtp_security, email_smtp_security_selected) }}
-                <!-- email user -->
-                {{ macro.input_field("text", "email_smtp_username", null, "email_smtp_username", label_email_smtp_username, email_smtp_username, label_email_smtp_username, "255") }}
-                <!-- email password -->
-                {{ macro.input_field("password", "email_smtp_password", null, "email_smtp_password", label_email_smtp_password, email_smtp_password, label_leave_blank, "255", null, null, null, true) }}
-                <div class="d-flex gap-2 mt-2">{{ macro.button_test("testEmail", label_test) }}
-                {{ macro.input_hidden("test_email", "0") }}
-                {{ macro.button_save("email_submit",  label_save) }}</div>
+                {{ macro.input_field("text", "email_smtp_username", null, "email_smtp_username", label_email_smtp_username, email_smtp_username, label_email_smtp_username, "255", null, null, null, false, false, false, "off") }}
+                {{ macro.input_field("password", "email_smtp_password", null, "email_smtp_password", label_email_smtp_password, email_smtp_password, label_leave_blank, "255", null, null, null, false, false, false, "new-password") }}
             </div></div>
+            <div class="form-actions">
+                {{ macro.button_save("email_submit", label_save) }}
+                {{ macro.button_test("testEmail", label_test) }}
+                {{ macro.input_hidden("test_email", "0") }}
+            </div>
+        </div>
+
+        <div class="tab-pane {{ updates_active|default('') }}" id="config-updates" role="tabpanel" aria-labelledby="config-updates-tab">
+            <!-- Current Status & Actions -->
+            <div class="card form-section">
+                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span><i class="bi bi-cloud-arrow-down"></i>GitHub Releases Updater</span>
+                    <a class="small text-muted fw-normal" href="{{ update_url_repo }}" target="_blank" rel="noopener">View on GitHub <i class="bi bi-box-arrow-up-right"></i></a>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-3 mb-3 border-bottom">
+                        <div>
+                            <div class="small text-muted">Installed version</div>
+                            <div class="h4 mb-0 tabular d-flex align-items-center gap-2">
+                                <span>v{{ current_version }}</span>
+                                <span id="upd-status-pill" class="status-pill {% if update_release and update_release.update_available %}is-warn{% else %}is-up{% endif %}">
+                                    {% if update_release and update_release.update_available %}
+                                        <span class="dot is-warn"></span>v{{ update_release.version }} available
+                                    {% else %}
+                                        <span class="dot is-up"></span>Up to date
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <div class="small text-muted mt-1">Last checked: <span id="upd-last-check">{{ update_last_check_nice }}</span></div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-secondary" id="btn-check-update"><i class="bi bi-arrow-repeat"></i>Check for updates now</button>
+                            <button type="button" class="btn btn-primary" id="btn-install-update" {% if not (update_release and update_release.update_available and update_release.has_package and update_preflight.ok) %}hidden{% endif %}><i class="bi bi-download"></i>Install Update Now</button>
+                        </div>
+                    </div>
+
+                    <div id="upd-release-box" {% if not (update_release and update_release.update_available) %}hidden{% endif %} class="mb-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <strong id="upd-release-title">{% if update_release %}{{ update_release.name }}{% endif %}</strong>
+                            <span id="upd-major-badge" class="chip text-warning border-warning-subtle" {% if not (update_release and update_release.is_major_upgrade) %}hidden{% endif %}><i class="bi bi-shield-exclamation"></i>Major upgrade — manual approval required</span>
+                        </div>
+                        <pre class="output-block mb-2" id="upd-release-notes" style="max-height: 200px;">{% if update_release %}{{ update_release.body }}{% endif %}</pre>
+                    </div>
+
+                    {% if update_last_result %}
+                    <div class="alert alert-{{ update_last_result.ok ? 'success' : 'danger' }} py-2 px-3 mb-3">
+                        <i class="bi bi-{{ update_last_result.ok ? 'check-circle' : 'exclamation-triangle' }}"></i>
+                        <div>
+                            {% if update_last_result.ok %}
+                                Last update succeeded: <strong>v{{ update_last_result.from }}</strong> → <strong>v{{ update_last_result.version }}</strong> ({{ update_last_result.trigger }}, {{ update_last_result.time }}){% if update_last_result.backup %} · Backup: <code>{{ update_last_result.backup }}</code>{% endif %}
+                            {% else %}
+                                Last update failed ({{ update_last_result.time }}): {{ update_last_result.error }}
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="card-title-sm mb-2">Environment Pre-Flight Checks</div>
+                    <div class="d-flex flex-wrap gap-2" id="upd-preflight-list">
+                        {% for c in update_preflight.checks %}
+                        <span class="chip {{ c.ok ? 'text-success border-success-subtle' : 'text-danger border-danger-subtle' }}" title="{{ c.detail }}">
+                            <i class="bi bi-{{ c.ok ? 'check-circle-fill' : 'x-circle-fill' }}"></i>{{ c.label }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <div class="small mt-2" id="upd-feedback" role="status"></div>
+                </div>
+            </div>
+
+            <!-- Update Policy -->
+            <div class="card form-section">
+                <div class="card-header"><i class="bi bi-shield-check"></i>Update Mode &amp; Notifications</div>
+                <div class="card-body">
+                    {{ macro.input_select("update_mode", "update_mode", "Automatic update mode", update_modes, update_mode_selected, "update_mode_help", "Checks GitHub Releases every 6 hours via cron. <b>Full Auto-Update</b> verifies SHA-256 checksums, creates a rollback backup in <code>logs/backups/</code>, preserves <code>config.php</code>, and automatically runs schema migrations. Major releases (e.g. v5.0+) are always held for 1-click admin approval.") }}
+                    {{ macro.input_checkbox("update_notify_targets", "update_notify_targets[]", "Also notify active Default Notification Targets (Discord, Teams, etc.)", update_notify_targets_checked|default(''), "update_notify_targets_help", "Admins with email enabled always receive update notifications by email.") }}
+                </div>
+            </div>
+
+            <!-- Stored Rollback Backups -->
+            <div class="card form-section">
+                <div class="card-header"><i class="bi bi-archive"></i>Rollback Backups</div>
+                <div class="card-body">
+                    {% if update_backups %}
+                    <ul class="list-group list-group-flush">
+                        {% for b in update_backups %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                            <span class="font-monospace small"><i class="bi bi-file-earmark-zip text-muted me-2"></i>{{ b.name }}</span>
+                            <span class="small text-muted tabular">{{ b.size_kb }} KB · {{ b.date }}</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="form-text mt-2">Stored inside <code>logs/backups/</code> (blocked from HTTP access). Keeps the 2 newest archives automatically.</div>
+                    {% else %}
+                    <div class="text-muted small">No rollback backups yet. A backup archive is automatically created before every in-app or cron update.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="form-actions">
+                {{ macro.button_save("updates_submit", label_save) }}
+            </div>
         </div>
     </div>
-    {{ macro.input_csrf() }}
 </form>
+
+<!-- Confirm Install Update Modal -->
+<div class="modal fade" id="confirmInstallUpdateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title"><i class="bi bi-cloud-arrow-down text-primary me-2"></i>Install update?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-muted">
+                This will download the verified release from GitHub, verify its SHA-256 checksum, save a rollback backup in <code>logs/backups/</code>, update application files (keeping <code>config.php</code> intact), and apply any database migrations.
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btn-confirm-install-update"><i class="bi bi-download"></i>Install Now</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var form = document.getElementById('edit_config');
+    var btnCheck = document.getElementById('btn-check-update');
+    var btnInstall = document.getElementById('btn-install-update');
+    var btnConfirm = document.getElementById('btn-confirm-install-update');
+    var feedback = document.getElementById('upd-feedback');
+    if (!form || !btnCheck) { return; }
+
+    function postAction(action) {
+        var csrf = form.querySelector('input[name="csrf"]');
+        var body = new URLSearchParams();
+        body.set('action', action);
+        if (csrf) { body.set('csrf', csrf.value); }
+        return fetch('index.php?xhr=1&mod=config&action=' + encodeURIComponent(action), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        }).then(function (r) { return r.json(); });
+    }
+
+    btnCheck.addEventListener('click', function () {
+        btnCheck.disabled = true;
+        var orig = btnCheck.innerHTML;
+        btnCheck.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Checking…';
+        feedback.className = 'small mt-2 text-muted';
+        feedback.textContent = '';
+
+        postAction('checkUpdate').then(function (res) {
+            if (!res.ok) {
+                feedback.className = 'small mt-2 text-danger';
+                feedback.textContent = res.error || 'Could not reach GitHub.';
+                if (window.dfsToast) { window.dfsToast(res.error || 'Update check failed', 'danger'); }
+                return;
+            }
+            var pill = document.getElementById('upd-status-pill');
+            var lastEl = document.getElementById('upd-last-check');
+            var box = document.getElementById('upd-release-box');
+            var title = document.getElementById('upd-release-title');
+            var notes = document.getElementById('upd-release-notes');
+            var major = document.getElementById('upd-major-badge');
+            if (lastEl && res.checked_at_nice) { lastEl.textContent = res.checked_at_nice; }
+
+            if (res.update_available) {
+                pill.className = 'status-pill is-warn';
+                pill.innerHTML = '<span class="dot is-warn"></span>v' + res.version + ' available';
+                box.hidden = false;
+                title.textContent = res.name || ('v' + res.version);
+                notes.textContent = res.body || '';
+                major.hidden = !res.is_major_upgrade;
+                btnInstall.hidden = !(res.has_package && res.preflight && res.preflight.ok);
+                feedback.className = 'small mt-2 text-warning';
+                feedback.textContent = 'New release v' + res.version + ' found on GitHub.';
+                if (window.dfsToast) { window.dfsToast('Update v' + res.version + ' is available!', 'info'); }
+            } else {
+                pill.className = 'status-pill is-up';
+                pill.innerHTML = '<span class="dot is-up"></span>Up to date';
+                box.hidden = true;
+                btnInstall.hidden = true;
+                feedback.className = 'small mt-2 text-success';
+                feedback.textContent = 'You are running the latest version (v' + res.current_version + ').';
+                if (window.dfsToast) { window.dfsToast('Already up to date (v' + res.current_version + ')', 'success'); }
+            }
+        }).catch(function () {
+            feedback.className = 'small mt-2 text-danger';
+            feedback.textContent = 'Request failed.';
+        }).finally(function () {
+            btnCheck.disabled = false;
+            btnCheck.innerHTML = orig;
+        });
+    });
+
+    if (btnInstall && btnConfirm) {
+        var modalEl = document.getElementById('confirmInstallUpdateModal');
+        btnInstall.addEventListener('click', function () {
+            if (window.bootstrap && modalEl) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        });
+        btnConfirm.addEventListener('click', function () {
+            btnConfirm.disabled = true;
+            btnInstall.disabled = true;
+            btnConfirm.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Installing…';
+            feedback.className = 'small mt-2 text-muted';
+            feedback.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Downloading, verifying SHA-256, backing up, and applying update…';
+
+            postAction('applyUpdate').then(function (res) {
+                if (window.bootstrap && modalEl) { bootstrap.Modal.getOrCreateInstance(modalEl).hide(); }
+                if (res.ok) {
+                    feedback.className = 'small mt-2 text-success';
+                    feedback.textContent = 'Updated to v' + res.version + '! Reloading…';
+                    if (window.dfsToast) { window.dfsToast('Updated to v' + res.version + '! Reloading…', 'success'); }
+                    setTimeout(function () { window.location.reload(); }, 1200);
+                } else {
+                    feedback.className = 'small mt-2 text-danger';
+                    feedback.textContent = res.error || 'Update failed.';
+                    if (window.dfsToast) { window.dfsToast(res.error || 'Update failed', 'danger'); }
+                }
+            }).catch(function () {
+                if (window.bootstrap && modalEl) { bootstrap.Modal.getOrCreateInstance(modalEl).hide(); }
+                feedback.className = 'small mt-2 text-danger';
+                feedback.textContent = 'Update request failed.';
+            }).finally(function () {
+                btnConfirm.disabled = false;
+                btnInstall.disabled = false;
+                btnConfirm.innerHTML = '<i class="bi bi-download"></i>Install Now';
+            });
+        });
+    }
+})();
+</script>

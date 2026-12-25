@@ -140,6 +140,12 @@ abstract class AbstractController implements ControllerInterface
     protected $black_background = false;
 
     /**
+     * Optional overall status dot class for public topbar (avoids post-render Twig addGlobal)
+     * @var string|null
+     */
+    protected $overall_status_class = null;
+
+    /**
      * XHR mode?
      * @var boolean $xhr
      * @see isXHR()
@@ -229,6 +235,7 @@ abstract class AbstractController implements ControllerInterface
                 'is_public_page' => $is_public_page,
                 'is_logged_in' => $is_logged_in,
                 'public_page_enabled' => true,
+                'overall_status_class' => $this->overall_status_class ?? 'is-up',
                 'url_login' => $url_login,
                 'label_back_to_top' => psm_get_lang('system', 'back_to_top'),
                 'add_footer' => $this->add_footer,
@@ -259,13 +266,12 @@ abstract class AbstractController implements ControllerInterface
                 $tpl_data['html_sidebar'] = $this->sidebar->createHTML();
             }
 
-            if (psm_update_available()) {
-                $tpl_data['update_available'] = str_replace(
-                    '{version}',
-                    'v' .
-                    psm_get_conf('version_update_check'),
-                    psm_get_lang('system', 'update_available')
-                );
+            if (!$is_public_page && $this->getUser()->getUserLevel() == PSM_USER_ADMIN && psm_update_available()) {
+                $latestVer = ltrim((string) psm_get_conf('version_update_check', ''), 'vV');
+                $updatesUrl = psm_build_url(array('mod' => 'config')) . '#config-updates';
+                $tpl_data['update_available'] = 'Version <strong>v'
+                    . htmlspecialchars($latestVer, ENT_QUOTES, 'UTF-8')
+                    . '</strong> is available — <a href="' . $updatesUrl . '" class="fw-semibold text-decoration-underline">Review &amp; update</a>';
             }
 
             if ($this->black_background) {

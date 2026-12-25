@@ -428,7 +428,17 @@ namespace {
         if (psm_get_conf('proxy', '0') === '1') {
             curl_setopt($ch, CURLOPT_PROXY, $proxy_url);
             $proxy_user = psm_get_conf('proxy_user', '');
-            $proxy_password = psm_get_conf('proxy_password', '');
+            $raw_proxy_pass = (string) psm_get_conf('proxy_password', '');
+            $proxy_password = $raw_proxy_pass;
+            if ($raw_proxy_pass !== '') {
+                $enc_key = (string) psm_get_conf('password_encrypt_key', '');
+                if ($enc_key !== '') {
+                    $dec = @psm_password_decrypt($enc_key, $raw_proxy_pass);
+                    if (is_string($dec) && $dec !== '') {
+                        $proxy_password = $dec;
+                    }
+                }
+            }
             if (!empty($proxy_user) && !empty($proxy_password)) {
                 curl_setopt($ch, CURLOPT_PROXYUSERPWD, $proxy_user . ':' . $proxy_password);
             }
@@ -436,7 +446,7 @@ namespace {
 
         if ($add_agent) {
             curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (compatible; phpservermon/' .
-            PSM_VERSION . '; +https://github.com/phpservermon/phpservermon)');
+            PSM_VERSION . '; +https://github.com/houseofbugs/phpservermon)');
         }
 
         $result['exec'] = curl_exec($ch);
@@ -632,43 +642,30 @@ namespace {
  */
     function psm_update_available()
     {
-        if (!psm_get_conf('show_update')) {
-            // user does not want updates, fair enough.
+        $mode = (string) psm_get_conf('update_mode', '');
+        if ($mode === 'off' || ($mode === '' && !psm_get_conf('show_update'))) {
             return false;
         }
 
-        $last_update = psm_get_conf('last_update_check');
-
-        if ((time() - PSM_UPDATE_INTERVAL) > $last_update) {
-            // been more than a week since update, lets go
-            // update last check date
-            psm_update_conf('last_update_check', time());
-            $latest = psm_curl_get(PSM_UPDATE_URL);
-            if ($latest['info'] === false || (int)$latest['info']['http_code'] >= 300) {
-                // error
+        $last_update = (int) psm_get_conf('last_update_check', 0);
+        if ($last_update === 0) {
+            try {
+                global $db;
+                if ($db instanceof \psm\Service\Database && class_exists('\psm\Util\Update\SystemUpdater')) {
+                    $updater = new \psm\Util\Update\SystemUpdater($db);
+                    $info = $updater->checkForUpdates(false);
+                    return !empty($info['update_available']);
+                }
+            } catch (\Throwable $e) {
                 return false;
             }
-            // extract latest version from Github.
-            $githubInfo = json_decode($latest['exec']);
-            if (!is_object($githubInfo) || !property_exists($githubInfo, 'tag_name')) {
-                // version not found
-                return false;
-            }
-            $tagName = $githubInfo->tag_name;
-            $latestVersion = str_replace('v', '', $tagName);
-            // check from old version ... maybe has reason but I don't think so ...
-            if (empty($latestVersion) === true || strlen($latestVersion) >= 15) {
-                // weird version
-                return false;
-            }
-            // add latest version to database
-            psm_update_conf('version_update_check', $latestVersion);
-        } else {
-            $latestVersion = psm_get_conf('version_update_check');
         }
 
-        $current = psm_get_conf('version');
-        return version_compare($latestVersion, $current, '>');
+        $latestVersion = ltrim((string) psm_get_conf('version_update_check', ''), 'vV');
+        if ($latestVersion === '') {
+            return false;
+        }
+        return version_compare($latestVersion, PSM_VERSION, '>');
     }
 
 /**
@@ -779,7 +776,7 @@ namespace {
                     !empty($GLOBALS['psm_csrf_token'])
                     && !isset($params['csrf'])
                     && (
-                        (isset($params['action']) && in_array($params['action'], array('delete', 'togglePublic', 'applyall'), true))
+                        (isset($params['action']) && in_array($params['action'], array('delete', 'togglePublic', 'toggleActive', 'applyall'), true))
                         || (isset($params['mod']) && $params['mod'] === 'server_update')
                     )
                 ) {

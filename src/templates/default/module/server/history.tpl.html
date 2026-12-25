@@ -19,10 +19,11 @@
 						<div class="chart-box"><canvas id="{{ graph.id }}" aria-label="{{ graph.title }}"></canvas>{% if not graph.lines %}<div class="chart-empty"><span><i class="bi bi-hourglass-split me-1"></i>Not enough data yet — history is archived daily after the first week.</span></div>{% endif %}</div>
 					</div>
 					{% if graph.id == 'history_short' %}
-					{% set up = graph.uptime|default(0) %}
+					{% set has_up = graph.uptime is not null %}
+					{% set up = has_up ? graph.uptime : 0 %}
 					<div class="col-lg-3 d-flex flex-lg-column align-items-center justify-content-center gap-4">
-						<div class="uptime-ring" style="--p: {{ up|round(2) }}; --c: {{ up >= 99 ? 'var(--dfs-up)' : (up >= 95 ? 'var(--dfs-warn)' : 'var(--dfs-down)') }};">
-							<div><span><strong>{{ up|round(2) }}%</strong><small>{{ graph.info.1.label|default('Uptime') }}</small></span></div>
+						<div class="uptime-ring" style="--p: {{ has_up ? up|round(2) : 0 }}; --c: {{ not has_up ? 'var(--dfs-none)' : (up >= 99 ? 'var(--dfs-up)' : (up >= 95 ? 'var(--dfs-warn)' : 'var(--dfs-down)')) }};">
+							<div><span><strong>{{ has_up ? (up|round(2) ~ '%') : '—' }}</strong><small>{{ graph.info.1.label|default('Uptime') }}</small></span></div>
 						</div>
 						<div class="text-center">
 							<div class="card-title-sm">{{ graph.info.0.label }}</div>

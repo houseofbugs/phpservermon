@@ -41,6 +41,9 @@ class Formatter
     {
         if (count($events) === 1) {
             $e = $events[0];
+            if (!empty($e['title'])) {
+                return (string) $e['title'];
+            }
             return $e['status'] === 'down'
                 ? $e['label'] . ' is DOWN'
                 : $e['label'] . ' is back UP';
@@ -58,6 +61,9 @@ class Formatter
 
     public static function eventLine(array $e)
     {
+        if (!empty($e['title'])) {
+            return (string) $e['title'] . (!empty($e['error']) ? ' — ' . $e['error'] : '');
+        }
         if ($e['status'] === 'down') {
             return $e['label'] . ' (' . self::host($e) . ') is DOWN' . ($e['error'] !== '' ? ': ' . $e['error'] : '');
         }

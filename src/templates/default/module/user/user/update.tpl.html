@@ -5,9 +5,9 @@
 		<div class="card-header"><i class="bi bi-person"></i>{{ titlemode }}</div>
 		<div class="card-body">
 			<div class="row g-3">
-				<div class="col-md-6">{{ macro.input_field("text", "user_name", null, "user_name", label_user_name, edit_value_user_name, null, "255", null, null, null, true, true) }}</div>
-				<div class="col-md-6">{{ macro.input_field("text", "name", null, "name", label_name, edit_value_name, null, "255", null, null, null, true) }}</div>
-				<div class="col-md-6">{{ macro.input_field("email", "email", null, "email", label_email, edit_value_email, null, "255") }}</div>
+				<div class="col-md-6">{{ macro.input_field("text", "user_name", null, "user_name", label_user_name, edit_value_user_name, null, "64", null, null, null, false, true, true, "username") }}</div>
+				<div class="col-md-6">{{ macro.input_field("text", "name", null, "name", label_name, edit_value_name, null, "255", null, null, null, false, true, false, "name") }}</div>
+				<div class="col-md-6">{{ macro.input_field("email", "email", null, "email", label_email, edit_value_email, null, "255", null, null, null, false, true, false, "email") }}</div>
 				<div class="col-md-6">{{ macro.input_select("level", "level", label_level, levels, user_level) }}</div>
 				<div class="col-md-6">{{ macro.input_field("password", "password", null, "password", label_password, edit_value_password|default(null), placeholder_password, "255", null, null, null, false, false, false, "new-password") }}</div>
 				<div class="col-md-6">{{ macro.input_field("password", "password_repeat", null, "password_repeat", label_password_repeat, edit_value_password_repeat|default(null), placeholder_password, "255", null, null, null, false, false, false, "new-password") }}</div>
@@ -23,5 +23,8 @@
 	<div class="form-actions">
 		{{ macro.button_save(null, label_save) }}
 		<a class="btn btn-secondary" href="{{ url_go_back|default('index.php?mod=user')|raw }}">{{ label_go_back }}</a>
+		{% if edit_user_id > 0 and url_delete %}
+		<a class="btn btn-danger ms-auto show-modal" href="{{ url_delete|raw }}" data-modal-id="delete" data-modal-param="{{ edit_value_user_name }}"><i class="bi bi-trash3"></i>{{ label_delete }}</a>
+		{% endif %}
 	</div>
 </form>

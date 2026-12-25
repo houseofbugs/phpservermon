@@ -45,8 +45,32 @@ class UpdateController extends AbstractController
 
     protected function executeIndex()
     {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         $autorun = $this->container->get('util.server.updatemanager');
-        $autorun->run();
+        $autorun->run(false, null, true);
+
+        if ($this->isXHR() || isset($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+            $rows = $this->db->query(
+                'SELECT `status`, COUNT(*) AS `cnt` FROM `' . PSM_DB_PREFIX . 'servers` WHERE `active` = \'yes\' GROUP BY `status`'
+            );
+            $up = 0;
+            $down = 0;
+            foreach ((array) $rows as $r) {
+                if ($r['status'] === 'on') {
+                    $up = (int) $r['cnt'];
+                } elseif ($r['status'] === 'off') {
+                    $down = (int) $r['cnt'];
+                }
+            }
+            return new \Symfony\Component\HttpFoundation\JsonResponse(array(
+                'ok' => true,
+                'checked' => $up + $down,
+                'online' => $up,
+                'offline' => $down,
+            ));
+        }
 
         header('Location: ' . psm_build_url(array(
             'mod' => 'server_status'

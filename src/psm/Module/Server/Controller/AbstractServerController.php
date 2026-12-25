@@ -53,7 +53,9 @@ abstract class AbstractServerController extends AbstractController
      */
     public function getServers($server_id = null)
     {
-        (new \psm\Util\Install\Installer($this->db))->ensureCheckIntervalColumn();
+        $installer = new \psm\Util\Install\Installer($this->db);
+        $installer->ensureCheckIntervalColumn();
+        $installer->ensureSchema410();
 
         $sql_join = '';
         $where = array();
@@ -102,6 +104,7 @@ abstract class AbstractServerController extends AbstractController
 					`s`.`warning_threshold_counter`,
                     `s`.`ssl_cert_expiry_days`,
                     `s`.`ssl_cert_expired_time`,
+                    `s`.`ssl_cert_days`,
 					`s`.`timeout`,
 					`s`.`check_interval`,
 					`s`.`website_username`,
@@ -174,6 +177,18 @@ abstract class AbstractServerController extends AbstractController
             'action' => 'togglePublic',
             'id' => $server['server_id'],
         ));
+        $server['url_toggle_active'] = psm_build_url(array(
+            'mod' => 'server',
+            'action' => 'toggleActive',
+            'id' => $server['server_id'],
+        ));
+        $server['url_check'] = psm_build_url(array(
+            'mod' => 'server',
+            'action' => 'check',
+            'id' => $server['server_id'],
+        ));
+        $server['ssl_cert_days'] = (isset($server['ssl_cert_days']) && $server['ssl_cert_days'] !== null && $server['ssl_cert_days'] !== '')
+            ? (int) $server['ssl_cert_days'] : null;
 
         return $server;
     }

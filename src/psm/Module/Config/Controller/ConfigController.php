@@ -44,8 +44,10 @@ class ConfigController extends AbstractController
         'email_smtp',
         'log_status',
         'log_email',
+        'log_targets',
         'show_update',
         'combine_notifications',
+        'update_notify_targets',
     );
 
     /**
@@ -56,7 +58,6 @@ class ConfigController extends AbstractController
         'site_title',
         'proxy_url',
         'proxy_user',
-        'proxy_password',
         'email_from_name',
         'email_from_email',
         'email_smtp_host',
@@ -70,6 +71,7 @@ class ConfigController extends AbstractController
      */
     protected $encryptedFields = [
         'email_smtp_password',
+        'proxy_password',
     ];
 
     private $default_tab = 'general';
@@ -82,7 +84,7 @@ class ConfigController extends AbstractController
         $this->setCSRFKey('config');
 
         $this->setActions(array(
-            'index', 'save',
+            'index', 'save', 'checkUpdate', 'applyUpdate',
         ), 'index');
     }
 
@@ -172,6 +174,36 @@ class ConfigController extends AbstractController
 
         $tpl_data[$this->default_tab . '_active'] = 'active';
 
+        // Updates tab metadata
+        $updater = new \psm\Util\Update\SystemUpdater($this->db);
+        $update_mode = (string) ($config['update_mode'] ?? (((int) ($config['show_update'] ?? 1) === 1) ? 'notify' : 'off'));
+        if (!in_array($update_mode, array('off', 'notify', 'auto'), true)) {
+            $update_mode = 'notify';
+        }
+        $tpl_data['update_mode_selected'] = $update_mode;
+        $tpl_data['update_modes'] = array(
+            array('value' => 'off', 'label' => 'Off — Do not check or notify'),
+            array('value' => 'notify', 'label' => 'Notify + 1-Click Web Update (Recommended default)'),
+            array('value' => 'auto', 'label' => 'Full Auto-Update (Minor/patch v4.x.y automatically, hold major v5+)'),
+        );
+        $tpl_data['current_version'] = PSM_VERSION;
+        $last_check_ts = (int) ($config['last_update_check'] ?? 0);
+        $tpl_data['update_last_check_nice'] = $last_check_ts > 0 ? psm_timespan($last_check_ts) : 'Never';
+        $cached_raw = (string) ($config['update_release_cache'] ?? '');
+        $cached_release = $cached_raw !== '' ? json_decode($cached_raw, true) : null;
+        if (is_array($cached_release) && !empty($cached_release['version'])) {
+            $cached_release['update_available'] = version_compare($cached_release['version'], PSM_VERSION, '>');
+            $cached_release['is_major_upgrade'] = \psm\Util\Update\SystemUpdater::isMajorUpgrade(PSM_VERSION, $cached_release['version']);
+            $cached_release['has_package'] = !empty($cached_release['zip_url']) || !empty($cached_release['tar_url']);
+        }
+        $tpl_data['update_release'] = is_array($cached_release) ? $cached_release : null;
+        $last_res_raw = (string) ($config['update_last_result'] ?? '');
+        $tpl_data['update_last_result'] = $last_res_raw !== '' ? json_decode($last_res_raw, true) : null;
+        $tpl_data['update_preflight'] = $updater->preflight();
+        $tpl_data['update_backups'] = $updater->listBackups();
+        $tpl_data['update_url_repo'] = 'https://github.com/houseofbugs/phpservermon/releases';
+        $tpl_data['update_csrf'] = $this->getUser()->getSession()->get('csrf_token');
+
         $testmodals = array('email');
         foreach ($testmodals as $modal_id) {
             $modal = new \psm\Util\Module\Modal(
@@ -203,11 +235,19 @@ class ConfigController extends AbstractController
                     in_array($_POST['email_smtp_security'], array('', 'ssl', 'tls'))
                     ? $_POST['email_smtp_security']
                     : '',
-                'auto_refresh_servers' => intval(psm_POST('auto_refresh_servers', 0)),
-                'log_retention_period' => intval(psm_POST('log_retention_period', 365)),
-                'password_encrypt_key' => psm_POST('password_encrypt_key', sha1(microtime()))
+                'auto_refresh_servers' => max(0, intval(psm_POST('auto_refresh_servers', 0))),
+                'log_retention_period' => max(0, intval(psm_POST('log_retention_period', 365))),
+                'password_encrypt_key' => psm_POST('password_encrypt_key', sha1(microtime())),
             );
+            $posted_mode = (string) psm_POST('update_mode', psm_get_conf('update_mode', 'notify'));
+            if (in_array($posted_mode, array('off', 'notify', 'auto'), true)) {
+                $clean['update_mode'] = $posted_mode;
+                $clean['show_update'] = ($posted_mode === 'off') ? '0' : '1';
+            }
 	        foreach ($this->checkboxes as $input_key) {
+                if ($input_key === 'show_update') {
+                    continue;
+                }
                 $clean[$input_key] = (isset($_POST[$input_key])) ? '1' : '0';
             }
             foreach ($this->fields as $input_key) {
@@ -241,9 +281,35 @@ class ConfigController extends AbstractController
                 $this->default_tab = 'general';
             } elseif (isset($_POST['email_submit']) || !empty($_POST['test_email'])) {
                 $this->default_tab = 'email';
+            } elseif (isset($_POST['updates_submit'])) {
+                $this->default_tab = 'updates';
             }
         }
         return $this->runAction('index');
+    }
+
+    /**
+     * XHR POST: Check GitHub for a newer release right now.
+     */
+    protected function executeCheckUpdate()
+    {
+        $updater = new \psm\Util\Update\SystemUpdater($this->db);
+        $info = $updater->checkForUpdates(true);
+        $info['checked_at_nice'] = psm_timespan((int) psm_get_conf('last_update_check', time()));
+        $info['preflight'] = $updater->preflight();
+        return new \Symfony\Component\HttpFoundation\JsonResponse($info);
+    }
+
+    /**
+     * XHR POST: Download, verify SHA-256, back up, and install the latest GitHub release.
+     */
+    protected function executeApplyUpdate()
+    {
+        @set_time_limit(180);
+        $updater = new \psm\Util\Update\SystemUpdater($this->db);
+        $res = $updater->installLatestRelease('manual');
+        $res['backups'] = $updater->listBackups();
+        return new \Symfony\Component\HttpFoundation\JsonResponse($res);
     }
 
     /**

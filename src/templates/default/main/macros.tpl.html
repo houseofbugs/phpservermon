@@ -56,7 +56,7 @@
 {% macro input_field(type, id, class, name, label, value = null, placeholder = null, max = null, help = null, help_label = null, side_label = null, readonly = false, required = false, autofocus = false, autocomplete = null, disabled = false) %}
     <div class="mb-3 {% if class %}{{ class }}{% endif %}">
         <label class="form-label" for="{{ id }}">{{ label }}{% if required %} <span class="text-danger">*</span>{% endif %}</label>
-        {% if side_label %}<div class="input-group">{% endif %}
+        {% if side_label or type == 'password' %}<div class="input-group">{% endif %}
         <input type="{{ type }}" class="form-control" id="{{ id }}"
             {% if name %}name="{{ name }}"{% endif %}
             {% if placeholder != null %}placeholder="{{ placeholder }}"{% endif %}
@@ -68,7 +68,9 @@
             {% if disabled %}disabled{% endif %}
             {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
             {% if autofocus %}autofocus{% endif %}>
-        {% if side_label %}<span class="input-group-text">{{ side_label }}</span></div>{% endif %}
+        {% if type == 'password' %}<button class="btn btn-secondary pw-toggle" type="button" data-target="{{ id }}" aria-label="Show or hide password" title="Show / hide password"><i class="bi bi-eye"></i></button>{% endif %}
+        {% if side_label %}<span class="input-group-text">{{ side_label }}</span>{% endif %}
+        {% if side_label or type == 'password' %}</div>{% endif %}
         {% if help and help_label %}
             <div id="{{ help }}" class="form-text">{{ help_label|striptags('<a>,<b>,<br>')|raw }}</div>
         {% endif %}
@@ -91,6 +93,7 @@
     <div class="search-box">
         <i class="bi bi-search"></i>
         <input class="form-control search_input" type="search" maxlength="255" placeholder="{{ label }}…" aria-label="{{ label }}">
+        <kbd class="search-kbd d-none d-md-inline-block">/</kbd>
         <span class="search-count"></span>
     </div>
 {% endmacro table_search %}

@@ -18,25 +18,28 @@
 				<tbody>
 					<tr class="no-result"><td colspan="4" class="text-center text-muted py-4"><i class="bi bi-search"></i> No matching users</td></tr>
 					{% for user in users %}
-					<tr>
+					<tr class="clickable" data-href="{{ user.url_edit|raw }}">
 						<th scope="row">
 							<div class="d-flex align-items-center gap-2">
 								<span class="avatar" style="width:30px;height:30px">{{ user.name|first|upper }}</span>
 								<div>
-									<div>{{ user.name }}</div>
-									<div class="small text-muted fw-normal">@{{ user.user_name }} · {{ user.level_text }}</div>
+									<div class="d-flex align-items-center gap-2">
+										<a class="text-body" href="{{ user.url_edit|raw }}">{{ user.name }}</a>
+										<span class="chip {{ user.level == 10 ? 'text-primary border-primary-subtle' : '' }}">{{ user.level == 10 ? 'Admin' : 'User' }}</span>
+									</div>
+									<div class="small text-muted fw-normal">@{{ user.user_name }}</div>
 								</div>
 							</div>
 						</th>
 						<td class="text-muted">{{ user.email }}</td>
 						<td class="d-none d-lg-table-cell">
 							<div class="d-flex flex-wrap gap-1">
-								{% for server in user.emp_servers %}<a class="chip" href="{{ server.url|raw }}">{{ server.label }}</a>{% else %}<span class="text-muted">—</span>{% endfor %}
+								{% for server in user.emp_servers %}<a class="chip" href="{{ server.url|raw }}">{{ server.label }}</a>{% else %}{% if user.level == 10 %}<span class="chip"><i class="bi bi-shield-check"></i>All monitors</span>{% else %}<span class="text-muted">—</span>{% endif %}{% endfor %}
 							</div>
 						</td>
 						<td class="text-end">
 							<div class="dropdown">
-								<button class="btn btn-ghost btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions"><i class="bi bi-three-dots"></i></button>
+								<button class="btn btn-ghost btn-sm" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions"><i class="bi bi-three-dots"></i></button>
 								<div class="dropdown-menu dropdown-menu-end">
 									<a class="dropdown-item" href="{{ user.url_edit|raw }}"><i class="bi bi-pencil"></i>{{ label_edit }}</a>
 									<div class="dropdown-divider"></div>

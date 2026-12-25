@@ -99,11 +99,17 @@ namespace {
         // config load OK, make sure database version is up to date
         $installer = new \psm\Util\Install\Installer($db);
         if ($installer->isUpgradeRequired()) {
-            trigger_error(
-                "Your database is for an older version and requires an upgrade, 
-                    <a href=\"install.php\">please click here</a> to update your database to the latest version.",
-                E_USER_ERROR
-            );
+            $dbVersion = (string) psm_get_conf('version', '0.0.0');
+            if (version_compare($dbVersion, '4.0.0', '>=')) {
+                $installer->upgrade($dbVersion, PSM_VERSION);
+                psm_load_conf();
+            } else {
+                trigger_error(
+                    "Your database is for an older version and requires an upgrade, 
+                        <a href=\"install.php\">please click here</a> to update your database to the latest version.",
+                    E_USER_ERROR
+                );
+            }
         }
     }
 

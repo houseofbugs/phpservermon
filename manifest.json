@@ -3,17 +3,17 @@
   "short_name": "Status",
   "icons": [
     {
-      "src": "favicon.svg?v=4.0.0",
+      "src": "favicon.svg?v=4.1.0",
       "sizes": "any",
       "type": "image/svg+xml"
     },
     {
-      "src": "favicon.png?v=4.0.0",
+      "src": "favicon.png?v=4.1.0",
       "sizes": "64x64",
       "type": "image/png"
     },
     {
-      "src": "phpservermon.png?v=4.0.0",
+      "src": "phpservermon.png?v=4.1.0",
       "sizes": "192x192",
       "type": "image/png"
     }

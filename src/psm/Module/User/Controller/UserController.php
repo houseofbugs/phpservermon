@@ -59,7 +59,7 @@ class UserController extends AbstractController
             null,
             array('server_id', 'label'),
             '',
-            "ORDER BY `label` ASC"
+            "label"
         );
         // change the indexes to reflect their server ids
         foreach ($servers as $server) {
@@ -172,9 +172,20 @@ class UserController extends AbstractController
                 $edit_user->$field = (isset($_POST[$field])) ? $_POST[$field] : '';
             }
 
-            // add inactive class to all servers
+            // add inactive class to all servers and ensure id is populated for Tom Select
+            $posted_servers = array_map('intval', (array) psm_POST('server_id', array()));
             foreach ($this->servers as &$server) {
-                $server['class'] = 'inactive';
+                $server['id'] = $server['server_id'];
+                if (in_array((int) $server['server_id'], $posted_servers, true)) {
+                    $server['edit_selected'] = 'selected="selected"';
+                    $server['class'] = 'active';
+                } else {
+                    $server['class'] = 'inactive';
+                }
+            }
+            unset($server);
+            if (isset($_POST['level'])) {
+                $lvl_selected = (int) $_POST['level'];
             }
         } else {
             // edit mode
@@ -192,13 +203,20 @@ class UserController extends AbstractController
             // select servers for this user
             $user_servers = $this->getUserServers($user_id);
 
+            $modal = new \psm\Util\Module\Modal($this->twig, 'delete', \psm\Util\Module\Modal::MODAL_TYPE_DANGER);
+            $this->addModal($modal);
+            $modal->setTitle(psm_get_lang('users', 'delete_title'));
+            $modal->setMessage(psm_get_lang('users', 'delete_message'));
+            $modal->setOKButtonLabel(psm_get_lang('system', 'delete'));
+
             foreach ($this->servers as &$server) {
-                $this->servers[$server['server_id']]['id'] = $server['server_id'];
+                $server['id'] = $server['server_id'];
                 if (in_array($server['server_id'], $user_servers)) {
                     $server['edit_selected'] = 'selected="selected"';
                     $server['class'] = 'active';
                 }
             }
+            unset($server);
         }
 
         $tpl_data = array(
@@ -210,6 +228,11 @@ class UserController extends AbstractController
                 'action' => 'save',
                 'id' => $user_id,
             )),
+            'url_delete' => $user_id > 0 ? psm_build_url(array(
+                'mod' => 'user',
+                'action' => 'delete',
+                'id' => $user_id,
+            )) : '',
             'servers' => $this->servers,
             'user_level' => $lvl_selected,
         );
